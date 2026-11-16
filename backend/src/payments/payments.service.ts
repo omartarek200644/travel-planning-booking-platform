@@ -12,7 +12,7 @@ export class PaymentsService {
     this.webhookSecret = this.config.getOrThrow<string>('STRIPE_WEBHOOK_SECRET');
   }
 
-  createPaymentIntent(amountCents: number, currency: string) {
+  createPaymentIntent(amountCents: number, currency: string): Promise<Stripe.PaymentIntent> {
     return this.stripe.paymentIntents.create({
       amount: amountCents,
       currency,
