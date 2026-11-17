@@ -2,7 +2,9 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { CommonModule } from '../../src/common/common.module';
 import { UsersService } from '../../src/users/users.service';
+import { UsersService } from '../../src/users/users.service';
 import { AdminService } from '../../src/admin/admin.service';
+import { AuditLogService } from '../../src/admin/audit-log.service';
 import { AuthService } from '../../src/auth/auth.service';
 import { AuthController } from '../../src/auth/auth.controller';
 import { UsersController } from '../../src/users/users.controller';
@@ -178,7 +180,18 @@ const mockAdminService = {
     return assignments;
   }),
   revokeModeratorAssignment: jest.fn(async (assignmentId: string) => {}),
+  getAllBookings: jest.fn(async (page = 1, limit = 20) => ({ bookings: [], total: 0 })),
+  getReports: jest.fn(async (page = 1, limit = 20) => ({ reports: [], total: 0 })),
+  handleReport: jest.fn(async (reportId: string, action: string) => {}),
+  deleteContent: jest.fn(async (type: string, id: string) => {}),
 };
+
+// Mock AuditLogService
+const mockAuditLogService = {
+  logAction: jest.fn(async (params: any) => {}),
+  findAll: jest.fn(async (page = 1, limit = 50) => ({ logs: [], total: 0, page, limit })),
+};
+
 
 // Mock AuthService
 const mockAuthService = {
@@ -304,12 +317,32 @@ const mockAssignmentModel = {};
       useValue: mockUsersService,
     },
     {
+      provide: 'UsersService',
+      useValue: mockUsersService,
+    },
+    {
       provide: AdminService,
+      useValue: mockAdminService,
+    },
+    {
+      provide: 'AdminService',
       useValue: mockAdminService,
     },
     {
       provide: AuthService,
       useValue: mockAuthService,
+    },
+    {
+      provide: 'AuthService',
+      useValue: mockAuthService,
+    },
+    {
+      provide: AuditLogService,
+      useValue: mockAuditLogService,
+    },
+    {
+      provide: 'AuditLogService',
+      useValue: mockAuditLogService,
     },
     {
       provide: getModelToken('User'),
