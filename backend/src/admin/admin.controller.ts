@@ -12,6 +12,8 @@ import { UserRole, UserStatus } from '../users/schemas/user.schema';
 import { ProviderType } from './schemas/moderator-assignment.schema';
 import type { JwtPayload } from '../auth/strategies/jwt.strategy';
 import { UserResponseDto } from '../auth/dto/auth-response.dto';
+import { BookingSummary, ContentReport } from './interfaces/admin-resources.interface';
+import { AuditLogService } from './audit-log.service';
 
 @ApiTags('Admin')
 @Controller('admin')
@@ -20,7 +22,10 @@ import { UserResponseDto } from '../auth/dto/auth-response.dto';
 @ApiBearerAuth('JWT-auth')
 @ApiCookieAuth('access_token')
 export class AdminController {
-  constructor(private adminService: AdminService) {}
+  constructor(
+    private adminService: AdminService,
+    private auditLogService: AuditLogService,
+  ) {}
 
   @Post('moderators')
   @ApiOperation({ summary: 'Create a new moderator account (airline or hotel)' })
@@ -149,9 +154,8 @@ export class AdminController {
   async getAllBookings(
     @Query('page') page = 1,
     @Query('limit') limit = 20,
-  ): Promise<{ message: string }> {
-    // TODO: Implement when booking modules are ready
-    return { message: 'Endpoint ready - implementation pending booking modules' };
+  ): Promise<{ bookings: BookingSummary[]; total: number }> {
+    return this.adminService.getAllBookings(Number(page), Number(limit));
   }
 
   @Get('reports')
@@ -162,9 +166,8 @@ export class AdminController {
   async getReports(
     @Query('page') page = 1,
     @Query('limit') limit = 20,
-  ): Promise<{ message: string }> {
-    // TODO: Implement when blog/community module is ready
-    return { message: 'Endpoint ready - implementation pending blog module' };
+  ): Promise<{ reports: ContentReport[]; total: number }> {
+    return this.adminService.getReports(Number(page), Number(limit));
   }
 
   @Patch('reports/:id')
@@ -172,9 +175,12 @@ export class AdminController {
   @ApiParam({ name: 'id', description: 'Report ID' })
   @ApiResponse({ status: 200, description: 'Report handled' })
   @ApiResponse({ status: 404, description: 'Report not found' })
-  async handleReport(@Param('id') reportId: string): Promise<{ message: string }> {
-    // TODO: Implement when blog/community module is ready
-    return { message: 'Endpoint ready - implementation pending blog module' };
+  async handleReport(
+    @Param('id') reportId: string,
+    @Body('action') action: 'DISMISS' | 'HIDE' | 'DELETE',
+  ): Promise<{ message: string }> {
+    await this.adminService.handleReport(reportId, action);
+    return { message: 'Report action processed successfully' };
   }
 
   @Delete('content/:type/:id')
@@ -187,8 +193,8 @@ export class AdminController {
     @Param('type') type: string,
     @Param('id') contentId: string,
   ): Promise<{ message: string }> {
-    // TODO: Implement when blog/community module is ready
-    return { message: 'Endpoint ready - implementation pending blog module' };
+    await this.adminService.deleteContent(type, contentId);
+    return { message: 'Content deleted successfully' };
   }
 
   @Get('audit-logs')
@@ -199,9 +205,8 @@ export class AdminController {
   async getAuditLogs(
     @Query('page') page = 1,
     @Query('limit') limit = 50,
-  ): Promise<{ message: string }> {
-    // TODO: Implement when audit logging is set up
-    return { message: 'Endpoint ready - implementation pending audit logging' };
+  ): Promise<{ logs: any[]; total: number; page: number; limit: number }> {
+    return this.auditLogService.findAll(Number(page), Number(limit));
   }
 
   @Post('users/:id/reset-password')

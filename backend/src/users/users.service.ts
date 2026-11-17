@@ -36,6 +36,14 @@ export class UsersService {
     return this.userModel.findById(id).exec();
   }
 
+  // Add method to find user by email verification token
+  async findByEmailToken(token: string): Promise<UserDocument | null> {
+    return this.userModel.findOne({
+      emailVerificationToken: token,
+      emailVerificationExpires: { $gt: new Date() },
+    }).exec();
+  }
+
   async findByIdOrThrow(id: string | Types.ObjectId): Promise<UserDocument> {
     const user = await this.findById(id);
     if (!user) {

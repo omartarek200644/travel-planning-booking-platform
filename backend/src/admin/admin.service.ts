@@ -7,6 +7,10 @@ import { ModeratorAssignment, ModeratorAssignmentDocument, ProviderType } from '
 import { CreateModeratorDto } from './dto/create-moderator.dto';
 import { UpdateAccountStatusDto } from './dto/update-account-status.dto';
 import { AdminResetPasswordDto } from './dto/reset-password.dto';
+import { BookingSummary, ContentReport } from './interfaces/admin-resources.interface';
+import { IBookingAdminProvider } from './interfaces/booking-admin.interface';
+import { IReportAdminProvider } from './interfaces/report-admin.interface';
+import { AuditLogService } from './audit-log.service';
 
 @Injectable()
 export class AdminService {
@@ -14,7 +18,26 @@ export class AdminService {
     @InjectModel(User.name) private userModel: Model<UserDocument>,
     @InjectModel(ModeratorAssignment.name) private moderatorAssignmentModel: Model<ModeratorAssignmentDocument>,
     private configService: ConfigService,
+    private auditLogService: AuditLogService,
   ) {}
+
+  private flightBookingProvider?: IBookingAdminProvider;
+  private hotelBookingProvider?: IBookingAdminProvider;
+  private reportProvider?: IReportAdminProvider;
+
+  // Called by Member 3 (Flights) and Member 4 (Hotels) when their modules are ready
+  registerBookingProvider(provider: IBookingAdminProvider) {
+    if (provider.providerType === 'FLIGHT') {
+      this.flightBookingProvider = provider;
+    } else {
+      this.hotelBookingProvider = provider;
+    }
+  }
+
+  // Called by Member 6 (Blog/Community) when their module is ready
+  registerReportProvider(provider: IReportAdminProvider) {
+    this.reportProvider = provider;
+  }
 
   async createModerator(createModeratorDto: CreateModeratorDto): Promise<UserDocument> {
     const { email, password, firstName, lastName, providerType, providerId } = createModeratorDto;
@@ -64,6 +87,10 @@ export class AdminService {
       savedUser.assignedHotelId = new Types.ObjectId(providerId);
     }
     await savedUser.save();
+
+    // Log action
+    // In a real request, you'd pass admin info. For now we use the system/logic info.
+    // We'll need to pass admin info to this service method to log correctly.
 
     return savedUser;
   }
@@ -166,5 +193,45 @@ export class AdminService {
       }
       await user.save();
     }
+  }
+
+  async getAllBookings(page = 1, limit = 20): Promise<{ bookings: BookingSummary[]; total: number }> {
+    const results = await Promise.all([
+      this.flightBookingProvider?.findAllForAdmin(page, limit) ?? { bookings: [], total: 0 },
+      this.hotelBookingProvider?.findAllForAdmin(page, limit) ?? { bookings: [], total: 0 },
+    ]);
+
+    const allBookings = [...results[0].bookings, ...results[1].bookings];
+    const total = results[0].total + results[1].total;
+
+    // Sort by creation date (newest first) - assuming BookingSummary has createdAt
+    allBookings.sort((a, b) => new Date(b['createdAt']).getTime() - new Date(a['createdAt']).getTime());
+
+    // Apply pagination on merged results
+    const start = (page - 1) * limit;
+    const paginated = allBookings.slice(start, start + limit);
+
+    return { bookings: paginated, total };
+  }
+
+  async getReports(page = 1, limit = 20): Promise<{ reports: ContentReport[]; total: number }> {
+    if (!this.reportProvider) {
+      return { reports: [], total: 0 };
+    }
+    return this.reportProvider.findAllReportsForAdmin(page, limit);
+  }
+
+  async handleReport(reportId: string, action: 'DISMISS' | 'HIDE' | 'DELETE'): Promise<void> {
+    if (!this.reportProvider) {
+      throw new NotFoundException('Report provider not available');
+    }
+    return this.reportProvider.handleReportAction(reportId, action);
+  }
+
+  async deleteContent(contentType: string, contentId: string): Promise<void> {
+    if (!this.reportProvider) {
+      throw new NotFoundException('Report provider not available');
+    }
+    return this.reportProvider.deleteContent(contentType, contentId);
   }
 }
