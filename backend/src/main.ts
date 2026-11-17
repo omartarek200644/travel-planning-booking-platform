@@ -1,9 +1,81 @@
 import { NestFactory } from '@nestjs/core';
+import { ValidationPipe as NestValidationPipe } from '@nestjs/common';
+import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { HttpExceptionFilter } from './common/filters/http-exception.filter';
+import { ValidationPipe } from './common/pipes/validation.pipe';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { rawBody: true });
+
+  // Global prefix
   app.setGlobalPrefix('api');
-  await app.listen(process.env.PORT ?? 3000);
+
+  // CORS for frontend integration
+  app.enableCors({
+    origin: process.env.FRONTEND_URL ?? 'http://localhost:3001',
+    credentials: true, // Required for httpOnly cookies
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Cookie'],
+  });
+
+  // Global validation pipe (class-validator + class-transformer)
+  app.useGlobalPipes(
+    new NestValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+      transformOptions: {
+        enableImplicitConversion: true,
+      },
+    }),
+  );
+
+  // Custom validation pipe for DTOs (optional, can be used per-controller)
+  // app.useGlobalPipes(new ValidationPipe());
+
+  // Global exception filter for consistent error responses
+  app.useGlobalFilters(new HttpExceptionFilter());
+
+  // Swagger/OpenAPI documentation
+  const config = new DocumentBuilder()
+    .setTitle('Travel Planning & Booking Platform API')
+    .setDescription('Backend API for Travel Planning and Booking Platform')
+    .setVersion('1.0')
+    .addBearerAuth(
+      {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+        name: 'JWT',
+        description: 'Enter JWT token',
+        in: 'header',
+      },
+      'JWT-auth',
+    )
+    .addCookieAuth('access_token')
+    .addCookieAuth('refresh_token')
+    .addTag('Auth', 'Authentication endpoints')
+    .addTag('Users', 'User profile management')
+    .addTag('Admin', 'Administration endpoints')
+    .addTag('Payments', 'Payment processing')
+    .addTag('Flights', 'Flight search and booking')
+    .addTag('Hotels', 'Hotel search and booking')
+    .addTag('Itineraries', 'Itinerary planning')
+    .addTag('Blog', 'Blog and community')
+    .build();
+
+  const document = SwaggerModule.createDocument(app, config);
+  SwaggerModule.setup('api/docs', app, document, {
+    swaggerOptions: {
+      persistAuthorization: true,
+    },
+    customSiteTitle: 'Travel Booking API Docs',
+  });
+
+  const port = process.env.PORT ?? 3000;
+  await app.listen(port);
+  console.log(`🚀 Application running on: http://localhost:${port}`);
+  console.log(`📚 Swagger docs available at: http://localhost:${port}/api/docs`);
 }
 void bootstrap();
