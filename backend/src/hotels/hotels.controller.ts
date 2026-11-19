@@ -15,6 +15,7 @@ import { HotelsService } from './hotels.service';
 import {
   CreateHotelDto,
   CreateRoomDto,
+  SearchHotelsDto,
   UpdateHotelDto,
   UpdateRoomDto,
 } from './dto/hotel.dto';
@@ -23,11 +24,16 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 
 @Controller('hotels')
-@UseGuards(JwtAuthGuard)
 export class HotelsController {
   constructor(private readonly hotels: HotelsService) {}
 
+  @Get('search')
+  searchHotels(@Query() query: SearchHotelsDto) {
+    return this.hotels.searchHotels(query);
+  }
+
   @Post()
+  @UseGuards(JwtAuthGuard)
   create(@CurrentUser('sub') userId: string, @Body() dto: CreateHotelDto) {
     return this.hotels.createHotel(userId, dto);
   }
@@ -38,6 +44,7 @@ export class HotelsController {
   }
 
   @Patch(':id')
+  @UseGuards(JwtAuthGuard)
   update(
     @CurrentUser('sub') userId: string,
     @Param('id') id: string,
@@ -47,6 +54,7 @@ export class HotelsController {
   }
 
   @Post(':id/rooms')
+  @UseGuards(JwtAuthGuard)
   createRoom(
     @CurrentUser('sub') userId: string,
     @Param('id') id: string,
@@ -56,6 +64,7 @@ export class HotelsController {
   }
 
   @Patch(':id/rooms/:roomId')
+  @UseGuards(JwtAuthGuard)
   updateRoom(
     @CurrentUser('sub') userId: string,
     @Param('id') id: string,
@@ -66,6 +75,7 @@ export class HotelsController {
   }
 
   @Delete(':id/rooms/:roomId')
+  @UseGuards(JwtAuthGuard)
   deleteRoom(
     @CurrentUser('sub') userId: string,
     @Param('id') id: string,
@@ -75,6 +85,7 @@ export class HotelsController {
   }
 
   @Post(':id/rooms/:roomId/availability')
+  @UseGuards(JwtAuthGuard)
   createRoomAvailability(
     @CurrentUser('sub') userId: string,
     @Param('id') id: string,
@@ -91,6 +102,7 @@ export class HotelsController {
   }
 
   @Get(':id/availability')
+  @UseGuards(JwtAuthGuard)
   getHotelAvailability(
     @CurrentUser('sub') userId: string,
     @Param('id') id: string,
