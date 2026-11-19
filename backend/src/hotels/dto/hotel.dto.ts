@@ -1,10 +1,13 @@
+
 import {
+  IsBoolean,
   IsDateString,
   IsIn,
   IsInt,
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   Min,
   MinLength,
 } from 'class-validator';
@@ -25,11 +28,11 @@ export class CreateHotelDto {
   description?: string;
 
   @IsOptional()
-  @IsString()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
   checkInTime?: string;
 
   @IsOptional()
-  @IsString()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
   checkOutTime?: string;
 
   @IsOptional()
@@ -56,11 +59,25 @@ export class UpdateHotelDto {
   description?: string;
 
   @IsOptional()
-  @IsString()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
   checkInTime?: string;
 
   @IsOptional()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
+  checkOutTime?: string;
+
+  @IsOptional()
   @IsString()
+  cancellationPolicy?: string;
+}
+
+export class UpdateHotelPoliciesDto {
+  @IsOptional()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
+  checkInTime?: string;
+
+  @IsOptional()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
   checkOutTime?: string;
 
   @IsOptional()
@@ -106,6 +123,7 @@ export class UpdateRoomDto {
   totalUnits?: number;
 
   @IsOptional()
+  @IsBoolean()
   isActive?: boolean;
 }
 
