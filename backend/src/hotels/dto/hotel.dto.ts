@@ -1,4 +1,14 @@
-import { IsInt, IsNumber, IsOptional, IsString, Min, MinLength } from 'class-validator';
+
+import {
+  IsDateString,
+  IsIn,
+  IsInt,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Min,
+  MinLength,
+} from 'class-validator';
 
 export class CreateHotelDto {
   @IsString()
@@ -11,39 +21,51 @@ export class CreateHotelDto {
   @IsString()
   country: string;
 
-  @IsOptional() @IsString()
+  @IsOptional()
+  @IsString()
   description?: string;
 
-  @IsOptional() @IsString()
+  @IsOptional()
+  @IsString()
   checkInTime?: string;
 
-  @IsOptional() @IsString()
+  @IsOptional()
+  @IsString()
   checkOutTime?: string;
 
-  @IsOptional() @IsString()
+  @IsOptional()
+  @IsString()
   cancellationPolicy?: string;
 }
 
 export class UpdateHotelDto {
-  @IsOptional() @IsString() @MinLength(2)
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
   name?: string;
 
-  @IsOptional() @IsString()
+  @IsOptional()
+  @IsString()
   city?: string;
 
-  @IsOptional() @IsString()
+  @IsOptional()
+  @IsString()
   country?: string;
 
-  @IsOptional() @IsString()
+  @IsOptional()
+  @IsString()
   description?: string;
 
-  @IsOptional() @IsString()
+  @IsOptional()
+  @IsString()
   checkInTime?: string;
 
-  @IsOptional() @IsString()
+  @IsOptional()
+  @IsString()
   checkOutTime?: string;
 
-  @IsOptional() @IsString()
+  @IsOptional()
+  @IsString()
   cancellationPolicy?: string;
 }
 
@@ -51,29 +73,82 @@ export class CreateRoomDto {
   @IsString()
   name: string;
 
-  @IsInt() @Min(1)
+  @IsInt()
+  @Min(1)
   capacity: number;
 
-  @IsNumber() @Min(0)
+  @IsNumber()
+  @Min(0)
   pricePerNight: number;
 
-  @IsInt() @Min(0)
+  @IsInt()
+  @Min(0)
   totalUnits: number;
 }
 
 export class UpdateRoomDto {
-  @IsOptional() @IsString()
+  @IsOptional()
+  @IsString()
   name?: string;
 
-  @IsOptional() @IsInt() @Min(1)
+  @IsOptional()
+  @IsInt()
+  @Min(1)
   capacity?: number;
 
-  @IsOptional() @IsNumber() @Min(0)
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
   pricePerNight?: number;
 
-  @IsOptional() @IsInt() @Min(0)
+  @IsOptional()
+  @IsInt()
+  @Min(0)
   totalUnits?: number;
 
-  @IsOptional() @IsNumber()
+  @IsOptional()
   isActive?: boolean;
+}
+
+export class SearchHotelsDto {
+  @IsString()
+  destination: string;
+
+  @IsDateString()
+  checkInDate: string;
+
+  @IsDateString()
+  checkOutDate: string;
+
+  @IsInt()
+  @Min(1)
+  guests: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  minPrice?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  maxPrice?: number;
+
+  @IsOptional()
+  @IsIn(['name', 'city', 'price'])
+  sortBy?: string;
+
+  @IsOptional()
+  @IsIn(['asc', 'desc'])
+  sortOrder?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  page?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  limit?: number;
 }
