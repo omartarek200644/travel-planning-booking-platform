@@ -1,3 +1,4 @@
+
 import {
   BadRequestException,
   ForbiddenException,
@@ -179,5 +180,58 @@ export class HotelsService {
       startDate: start,
       endDate: end,
     });
+  }
+
+  async getHotelAvailability(
+    hotelId: string,
+    userId: string,
+    startDate: string,
+    endDate: string,
+  ) {
+    await this.getOwnedHotel(hotelId, userId);
+
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+
+    if (
+      !startDate ||
+      !endDate ||
+      Number.isNaN(start.getTime()) ||
+      Number.isNaN(end.getTime()) ||
+      start >= end
+    ) {
+      throw new BadRequestException(
+        'Invalid date range. End date must be after start date.',
+      );
+    }
+
+    const rooms = await this.roomModel.find({
+      hotelId: new Types.ObjectId(hotelId),
+      isActive: true,
+    });
+
+    const availabilityRecords = await this.availabilityModel.find({
+      hotelId: new Types.ObjectId(hotelId),
+      startDate: { $lte: start },
+      endDate: { $gte: end },
+    });
+
+    return {
+      hotelId,
+      startDate: start,
+      endDate: end,
+      rooms: rooms.map((room) => {
+        const available = availabilityRecords.some(
+          (record) => record.roomId.toString() === room._id.toString(),
+        );
+
+        return {
+          roomId: room._id,
+          roomName: room.name,
+          status: available ? 'Available' : 'Blocked',
+          reservationReference: null,
+        };
+      }),
+    };
   }
 }
