@@ -1,3 +1,4 @@
+
 import {
   Body,
   Controller,
@@ -6,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 
@@ -85,6 +87,21 @@ export class HotelsController {
       userId,
       body.startDate,
       body.endDate,
+    );
+  }
+
+  @Get(':id/availability')
+  getHotelAvailability(
+    @CurrentUser('sub') userId: string,
+    @Param('id') id: string,
+    @Query('startDate') startDate: string,
+    @Query('endDate') endDate: string,
+  ) {
+    return this.hotels.getHotelAvailability(
+      id,
+      userId,
+      startDate,
+      endDate,
     );
   }
 }
