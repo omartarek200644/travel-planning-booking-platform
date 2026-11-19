@@ -34,6 +34,22 @@ export class HotelsController {
     return this.hotels.searchHotels(query);
   }
 
+  // HTL-15: Get available rooms
+  @Get(':id/rooms/available')
+  getAvailableRooms(
+    @Param('id') id: string,
+    @Query('startDate') startDate: string,
+    @Query('endDate') endDate: string,
+    @Query('guests') guests: string,
+  ) {
+    return this.hotels.getAvailableRooms(
+      id,
+      startDate,
+      endDate,
+      Number(guests),
+    );
+  }
+
   @Post()
   @UseGuards(JwtAuthGuard)
   create(@CurrentUser('sub') userId: string, @Body() dto: CreateHotelDto) {
@@ -55,6 +71,7 @@ export class HotelsController {
     return this.hotels.updateHotel(id, userId, dto);
   }
 
+  // HTL-09/10: Update hotel policies
   @Put(':id/policies')
   @UseGuards(JwtAuthGuard)
   updateHotelPolicies(
@@ -110,6 +127,43 @@ export class HotelsController {
       userId,
       body.startDate,
       body.endDate,
+    );
+  }
+
+  // HTL-05: Update room availability
+  @Patch(':id/rooms/:roomId/availability/:availabilityId')
+  @UseGuards(JwtAuthGuard)
+  updateRoomAvailability(
+    @CurrentUser('sub') userId: string,
+    @Param('id') id: string,
+    @Param('roomId') roomId: string,
+    @Param('availabilityId') availabilityId: string,
+    @Body() body: { startDate: string; endDate: string },
+  ) {
+    return this.hotels.updateRoomAvailability(
+      id,
+      roomId,
+      availabilityId,
+      userId,
+      body.startDate,
+      body.endDate,
+    );
+  }
+
+  // HTL-06: Delete room availability
+  @Delete(':id/rooms/:roomId/availability/:availabilityId')
+  @UseGuards(JwtAuthGuard)
+  deleteRoomAvailability(
+    @CurrentUser('sub') userId: string,
+    @Param('id') id: string,
+    @Param('roomId') roomId: string,
+    @Param('availabilityId') availabilityId: string,
+  ) {
+    return this.hotels.deleteRoomAvailability(
+      id,
+      roomId,
+      availabilityId,
+      userId,
     );
   }
 
