@@ -11,6 +11,7 @@ import { Model, Types } from 'mongoose';
 import {
   CreateHotelDto,
   CreateRoomDto,
+  SearchHotelsDto,
   UpdateHotelDto,
   UpdateRoomDto,
 } from './dto/hotel.dto';
@@ -232,6 +233,160 @@ export class HotelsService {
           reservationReference: null,
         };
       }),
+    };
+  }
+
+  async searchHotels(query: SearchHotelsDto) {
+    const {
+      destination,
+      checkInDate,
+      checkOutDate,
+      guests,
+      minPrice,
+      maxPrice,
+      sortBy = 'name',
+      sortOrder = 'asc',
+      page = 1,
+      limit = 10,
+    } = query;
+
+    const checkIn = new Date(checkInDate);
+    const checkOut = new Date(checkOutDate);
+
+    if (
+      !destination ||
+      !checkInDate ||
+      !checkOutDate ||
+      Number.isNaN(checkIn.getTime()) ||
+      Number.isNaN(checkOut.getTime()) ||
+      checkIn >= checkOut
+    ) {
+      throw new BadRequestException(
+        'Please provide a destination and a valid check-in/check-out date range.',
+      );
+    }
+
+    if (!Number.isInteger(guests) || guests < 1) {
+      throw new BadRequestException('Guests must be at least 1.');
+    }
+
+    if (
+      (minPrice !== undefined && minPrice < 0) ||
+      (maxPrice !== undefined && maxPrice < 0) ||
+      (minPrice !== undefined &&
+        maxPrice !== undefined &&
+        minPrice > maxPrice)
+    ) {
+      throw new BadRequestException('Invalid price range.');
+    }
+
+    const currentPage = Math.max(1, page);
+    const pageSize = Math.min(100, Math.max(1, limit));
+
+    const hotelFilter = {
+      isActive: true,
+      $or: [
+        { city: { $regex: destination, $options: 'i' } },
+        { country: { $regex: destination, $options: 'i' } },
+      ],
+    };
+
+    const hotels = await this.hotelModel.find(hotelFilter).lean();
+
+    const results = [];
+
+    for (const hotel of hotels) {
+      const roomFilter: Record<string, any> = {
+        hotelId: hotel._id,
+        isActive: true,
+        capacity: { $gte: guests },
+      };
+
+      if (minPrice !== undefined || maxPrice !== undefined) {
+        roomFilter.pricePerNight = {};
+
+        if (minPrice !== undefined) {
+          roomFilter.pricePerNight.$gte = minPrice;
+        }
+
+        if (maxPrice !== undefined) {
+          roomFilter.pricePerNight.$lte = maxPrice;
+        }
+      }
+
+      const rooms = await this.roomModel.find(roomFilter).lean();
+
+      if (rooms.length === 0) continue;
+
+      const roomIds = rooms.map((room) => room._id);
+
+      const availableRecords = await this.availabilityModel.find({
+        hotelId: hotel._id,
+        roomId: { $in: roomIds },
+        startDate: { $lte: checkIn },
+        endDate: { $gte: checkOut },
+      }).lean();
+
+      const availableRoomIds = new Set(
+        availableRecords.map((record) => record.roomId.toString()),
+      );
+
+      const availableRooms = rooms.filter((room) =>
+        availableRoomIds.has(room._id.toString()),
+      );
+
+      if (availableRooms.length === 0) continue;
+
+      const lowestPrice = Math.min(
+        ...availableRooms.map((room) => room.pricePerNight),
+      );
+
+      results.push({
+        ...hotel,
+        availableRooms,
+        lowestPricePerNight: lowestPrice,
+      });
+    }
+
+    const sortDirection = sortOrder === 'desc' ? -1 : 1;
+
+    results.sort((a, b) => {
+      if (sortBy === 'price') {
+        return (a.lowestPricePerNight - b.lowestPricePerNight) *
+          sortDirection;
+      }
+
+      const valueA = String(a[sortBy] ?? '').toLowerCase();
+      const valueB = String(b[sortBy] ?? '').toLowerCase();
+
+      return valueA.localeCompare(valueB) * sortDirection;
+    });
+
+    const totalResults = results.length;
+    const totalPages = Math.ceil(totalResults / pageSize);
+    const paginatedResults = results.slice(
+      (currentPage - 1) * pageSize,
+      currentPage * pageSize,
+    );
+
+    return {
+      filters: {
+        destination,
+        checkInDate: checkIn,
+        checkOutDate: checkOut,
+        guests,
+        minPrice,
+        maxPrice,
+        sortBy,
+        sortOrder,
+      },
+      pagination: {
+        page: currentPage,
+        limit: pageSize,
+        totalResults,
+        totalPages,
+      },
+      hotels: paginatedResults,
     };
   }
 }
