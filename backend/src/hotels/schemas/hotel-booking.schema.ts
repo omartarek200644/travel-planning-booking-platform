@@ -1,56 +1,38 @@
-import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
 
-export type HotelBookingDocument = HydratedDocument<HotelBooking>;
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
 
-@Schema({ _id: false })
-export class BookedRoom {
-  @Prop({ type: Types.ObjectId, ref: 'Room', required: true })
-  roomId: Types.ObjectId;
+import { HotelsController } from './hotels.controller';
+import { HotelsService } from './hotels.service';
 
-  @Prop({ required: true, min: 1 })
-  quantity: number;
+import { Hotel, HotelSchema } from './schemas/hotel.schema';
+import { Room, RoomSchema } from './schemas/room.schema';
+import {
+  RoomAvailability,
+  RoomAvailabilitySchema,
+} from './schemas/room-availability.schema';
+import {
+  HotelBooking,
+  HotelBookingSchema,
+} from './schemas/hotel-booking.schema';
 
-  @Prop({ required: true, min: 0 })
-  pricePerNight: number;
-}
-
-export const BookedRoomSchema =
-  SchemaFactory.createForClass(BookedRoom);
-
-@Schema({ timestamps: true })
-export class HotelBooking {
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true, index: true })
-  userId: Types.ObjectId;
-
-  @Prop({ type: Types.ObjectId, ref: 'Hotel', required: true, index: true })
-  hotelId: Types.ObjectId;
-
-  @Prop({ type: [BookedRoomSchema], required: true })
-  rooms: BookedRoom[];
-
-  @Prop({ required: true })
-  checkInDate: Date;
-
-  @Prop({ required: true })
-  checkOutDate: Date;
-
-  @Prop({ required: true, min: 1 })
-  guests: number;
-
-  @Prop({ required: true, min: 0 })
-  totalPrice: number;
-
-  @Prop({
-    required: true,
-    enum: ['pending', 'confirmed', 'cancelled'],
-    default: 'pending',
-  })
-  status: string;
-
-  @Prop({ required: true, unique: true })
-  bookingReference: string;
-}
-
-export const HotelBookingSchema =
-  SchemaFactory.createForClass(HotelBooking);
+@Module({
+  imports: [
+    MongooseModule.forFeature([
+      { name: Hotel.name, schema: HotelSchema },
+      { name: Room.name, schema: RoomSchema },
+      {
+        name: RoomAvailability.name,
+        schema: RoomAvailabilitySchema,
+      },
+      {
+        name: HotelBooking.name,
+        schema: HotelBookingSchema,
+      },
+    ]),
+  ],
+  controllers: [HotelsController],
+  providers: [HotelsService],
+  exports: [HotelsService],
+})
+export class HotelsModule {}
