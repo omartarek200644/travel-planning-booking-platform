@@ -9,6 +9,7 @@ import { UsersModule } from './users/users.module';
 import { AdminModule } from './admin/admin.module';
 import { AuthModule } from './auth/auth.module';
 import { HotelsModule } from './hotels/hotels.module';
+import { ReferenceDataModule } from './reference-data/reference-data.module';
 import { BookingsModule } from './bookings/bookings.module';
 import { FlightBookingsModule } from './flight-bookings/flight-bookings.module';
 
@@ -28,6 +29,7 @@ import { FlightBookingsModule } from './flight-bookings/flight-bookings.module';
     AdminModule,
     AuthModule,
     HotelsModule,
+    ReferenceDataModule, 
     BookingsModule,
     FlightBookingsModule,
   ],
