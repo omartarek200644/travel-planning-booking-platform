@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -17,6 +18,7 @@ import {
   CreateRoomDto,
   SearchHotelsDto,
   UpdateHotelDto,
+  UpdateHotelPoliciesDto,
   UpdateRoomDto,
 } from './dto/hotel.dto';
 
@@ -51,6 +53,16 @@ export class HotelsController {
     @Body() dto: UpdateHotelDto,
   ) {
     return this.hotels.updateHotel(id, userId, dto);
+  }
+
+  @Put(':id/policies')
+  @UseGuards(JwtAuthGuard)
+  updateHotelPolicies(
+    @CurrentUser('sub') userId: string,
+    @Param('id') id: string,
+    @Body() dto: UpdateHotelPoliciesDto,
+  ) {
+    return this.hotels.updateHotelPolicies(id, userId, dto);
   }
 
   @Post(':id/rooms')
