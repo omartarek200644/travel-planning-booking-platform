@@ -17,7 +17,6 @@ import { HotelsModule } from './hotels/hotels.module';
       imports: [ConfigModule],
       useFactory: async (configService: ConfigService) => ({
         uri: configService.getOrThrow<string>('MONGODB_URI'),
-        connectionName: 'default',
       }),
       inject: [ConfigService],
     }),
