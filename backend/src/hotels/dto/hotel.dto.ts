@@ -1,15 +1,20 @@
 
+import { Type } from 'class-transformer';
 import {
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsDateString,
   IsIn,
   IsInt,
+  IsMongoId,
   IsNumber,
   IsOptional,
   IsString,
   Matches,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
 
 export class CreateHotelDto {
@@ -168,4 +173,31 @@ export class SearchHotelsDto {
   @IsInt()
   @Min(1)
   limit?: number;
+}
+
+export class HotelBookingRoomDto {
+  @IsMongoId()
+  roomId: string;
+
+  @IsInt()
+  @Min(1)
+  quantity: number;
+}
+
+export class CreateHotelBookingDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => HotelBookingRoomDto)
+  rooms: HotelBookingRoomDto[];
+
+  @IsDateString()
+  checkInDate: string;
+
+  @IsDateString()
+  checkOutDate: string;
+
+  @IsInt()
+  @Min(1)
+  guests: number;
 }
