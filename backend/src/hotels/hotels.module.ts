@@ -1,9 +1,9 @@
-
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 
 import { HotelsController } from './hotels.controller';
 import { HotelsService } from './hotels.service';
+import { PaymentsModule } from '../payments/payments.module';
 
 import { Hotel, HotelSchema } from './schemas/hotel.schema';
 import { Room, RoomSchema } from './schemas/room.schema';
@@ -30,6 +30,7 @@ import {
         schema: HotelBookingSchema,
       },
     ]),
+    PaymentsModule,
   ],
   controllers: [HotelsController],
   providers: [HotelsService],
