@@ -54,6 +54,25 @@ export class HotelsService {
     return hotel;
   }
 
+  private validateDateRange(startDate: string, endDate: string) {
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+
+    if (
+      !startDate ||
+      !endDate ||
+      Number.isNaN(start.getTime()) ||
+      Number.isNaN(end.getTime()) ||
+      start >= end
+    ) {
+      throw new BadRequestException(
+        'Invalid date range. End date must be after start date.',
+      );
+    }
+
+    return { start, end };
+  }
+
   createHotel(userId: string, dto: CreateHotelDto) {
     return this.hotelModel.create({
       ...dto,
@@ -148,6 +167,11 @@ export class HotelsService {
       throw new NotFoundException('Room not found');
     }
 
+    await this.availabilityModel.deleteMany({
+      hotelId: new Types.ObjectId(hotelId),
+      roomId: new Types.ObjectId(roomId),
+    });
+
     return { deleted: true };
   }
 
@@ -160,20 +184,10 @@ export class HotelsService {
   ) {
     await this.getOwnedHotel(hotelId, userId);
 
-    const start = new Date(startDate);
-    const end = new Date(endDate);
-
-    if (
-      !startDate ||
-      !endDate ||
-      Number.isNaN(start.getTime()) ||
-      Number.isNaN(end.getTime()) ||
-      start >= end
-    ) {
-      throw new BadRequestException(
-        'Invalid date range. End date must be after start date.',
-      );
-    }
+    const { start, end } = this.validateDateRange(
+      startDate,
+      endDate,
+    );
 
     const room = await this.roomModel.findOne({
       _id: roomId,
@@ -183,6 +197,7 @@ export class HotelsService {
     if (!room) throw new NotFoundException('Room not found');
 
     const overlapping = await this.availabilityModel.findOne({
+      hotelId: new Types.ObjectId(hotelId),
       roomId: new Types.ObjectId(roomId),
       startDate: { $lt: end },
       endDate: { $gt: start },
@@ -202,6 +217,136 @@ export class HotelsService {
     });
   }
 
+  async updateRoomAvailability(
+    hotelId: string,
+    roomId: string,
+    availabilityId: string,
+    userId: string,
+    startDate: string,
+    endDate: string,
+  ) {
+    await this.getOwnedHotel(hotelId, userId);
+
+    const { start, end } = this.validateDateRange(
+      startDate,
+      endDate,
+    );
+
+    const availability = await this.availabilityModel.findOne({
+      _id: availabilityId,
+      hotelId: new Types.ObjectId(hotelId),
+      roomId: new Types.ObjectId(roomId),
+    });
+
+    if (!availability) {
+      throw new NotFoundException('Room availability record not found');
+    }
+
+    const overlapping = await this.availabilityModel.findOne({
+      _id: { $ne: availability._id },
+      hotelId: new Types.ObjectId(hotelId),
+      roomId: new Types.ObjectId(roomId),
+      startDate: { $lt: end },
+      endDate: { $gt: start },
+    });
+
+    if (overlapping) {
+      throw new BadRequestException(
+        'This date range overlaps an existing availability range.',
+      );
+    }
+
+    availability.startDate = start;
+    availability.endDate = end;
+
+    return availability.save();
+  }
+
+  async deleteRoomAvailability(
+    hotelId: string,
+    roomId: string,
+    availabilityId: string,
+    userId: string,
+  ) {
+    await this.getOwnedHotel(hotelId, userId);
+
+    const result = await this.availabilityModel.deleteOne({
+      _id: availabilityId,
+      hotelId: new Types.ObjectId(hotelId),
+      roomId: new Types.ObjectId(roomId),
+    });
+
+    if (result.deletedCount === 0) {
+      throw new NotFoundException('Room availability record not found');
+    }
+
+    return { deleted: true };
+  }
+
+  async getAvailableRooms(
+    hotelId: string,
+    startDate: string,
+    endDate: string,
+    guests: number,
+  ) {
+    const hotel = await this.getHotel(hotelId);
+
+    if (!hotel.isActive) {
+      throw new NotFoundException('Hotel is not available');
+    }
+
+    const { start, end } = this.validateDateRange(
+      startDate,
+      endDate,
+    );
+
+    if (!Number.isInteger(guests) || guests < 1) {
+      throw new BadRequestException('Guests must be at least 1.');
+    }
+
+    const rooms = await this.roomModel.find({
+      hotelId: new Types.ObjectId(hotelId),
+      isActive: true,
+      capacity: { $gte: guests },
+    }).lean();
+
+    if (rooms.length === 0) {
+      return {
+        hotelId,
+        startDate: start,
+        endDate: end,
+        guests,
+        rooms: [],
+      };
+    }
+
+    const roomIds = rooms.map((room) => room._id);
+
+    const availabilityRecords = await this.availabilityModel.find({
+      hotelId: new Types.ObjectId(hotelId),
+      roomId: { $in: roomIds },
+      startDate: { $lte: start },
+      endDate: { $gte: end },
+    }).lean();
+
+    const availableRoomIds = new Set(
+      availabilityRecords.map((record) => record.roomId.toString()),
+    );
+
+    const availableRooms = rooms.filter((room) =>
+      availableRoomIds.has(room._id.toString()),
+    );
+
+    return {
+      hotelId,
+      startDate: start,
+      endDate: end,
+      guests,
+      totalAvailableRooms: availableRooms.length,
+      rooms: availableRooms,
+    };
+  }
+
   async getHotelAvailability(
     hotelId: string,
     userId: string,
@@ -210,20 +355,10 @@ export class HotelsService {
   ) {
     await this.getOwnedHotel(hotelId, userId);
 
-    const start = new Date(startDate);
-    const end = new Date(endDate);
-
-    if (
-      !startDate ||
-      !endDate ||
-      Number.isNaN(start.getTime()) ||
-      Number.isNaN(end.getTime()) ||
-      start >= end
-    ) {
-      throw new BadRequestException(
-        'Invalid date range. End date must be after start date.',
-      );
-    }
+    const { start, end } = this.validateDateRange(
+      startDate,
+      endDate,
+    );
 
     const rooms = await this.roomModel.find({
       hotelId: new Types.ObjectId(hotelId),
