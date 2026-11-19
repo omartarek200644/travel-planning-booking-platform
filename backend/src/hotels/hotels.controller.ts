@@ -1,6 +1,22 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+
 import { HotelsService } from './hotels.service';
-import { CreateHotelDto, CreateRoomDto, UpdateHotelDto, UpdateRoomDto } from './dto/hotel.dto';
+import {
+  CreateHotelDto,
+  CreateRoomDto,
+  UpdateHotelDto,
+  UpdateRoomDto,
+} from './dto/hotel.dto';
+
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 
@@ -20,12 +36,20 @@ export class HotelsController {
   }
 
   @Patch(':id')
-  update(@CurrentUser('sub') userId: string, @Param('id') id: string, @Body() dto: UpdateHotelDto) {
+  update(
+    @CurrentUser('sub') userId: string,
+    @Param('id') id: string,
+    @Body() dto: UpdateHotelDto,
+  ) {
     return this.hotels.updateHotel(id, userId, dto);
   }
 
   @Post(':id/rooms')
-  createRoom(@CurrentUser('sub') userId: string, @Param('id') id: string, @Body() dto: CreateRoomDto) {
+  createRoom(
+    @CurrentUser('sub') userId: string,
+    @Param('id') id: string,
+    @Body() dto: CreateRoomDto,
+  ) {
     return this.hotels.createRoom(id, userId, dto);
   }
 
@@ -46,5 +70,21 @@ export class HotelsController {
     @Param('roomId') roomId: string,
   ) {
     return this.hotels.deleteRoom(id, roomId, userId);
+  }
+
+  @Post(':id/rooms/:roomId/availability')
+  createRoomAvailability(
+    @CurrentUser('sub') userId: string,
+    @Param('id') id: string,
+    @Param('roomId') roomId: string,
+    @Body() body: { startDate: string; endDate: string },
+  ) {
+    return this.hotels.createRoomAvailability(
+      id,
+      roomId,
+      userId,
+      body.startDate,
+      body.endDate,
+    );
   }
 }
