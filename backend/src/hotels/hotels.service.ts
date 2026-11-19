@@ -352,14 +352,23 @@ export class HotelsService {
 
     results.sort((a, b) => {
       if (sortBy === 'price') {
-        return (a.lowestPricePerNight - b.lowestPricePerNight) *
-          sortDirection;
+        return (
+          (a.lowestPricePerNight - b.lowestPricePerNight) *
+          sortDirection
+        );
       }
 
-      const valueA = String(a[sortBy] ?? '').toLowerCase();
-      const valueB = String(b[sortBy] ?? '').toLowerCase();
+      if (sortBy === 'city') {
+        return (
+          String(a.city).localeCompare(String(b.city)) *
+          sortDirection
+        );
+      }
 
-      return valueA.localeCompare(valueB) * sortDirection;
+      return (
+        String(a.name).localeCompare(String(b.name)) *
+        sortDirection
+      );
     });
 
     const totalResults = results.length;
