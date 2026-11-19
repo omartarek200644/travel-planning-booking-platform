@@ -9,6 +9,7 @@ import { UsersModule } from './users/users.module';
 import { AdminModule } from './admin/admin.module';
 import { AuthModule } from './auth/auth.module';
 import { HotelsModule } from './hotels/hotels.module';
+import { ReferenceDataModule } from './reference-data/reference-data.module';
 
 @Module({
   imports: [
@@ -26,7 +27,8 @@ import { HotelsModule } from './hotels/hotels.module';
     AdminModule,
     AuthModule,
     HotelsModule,
-  ],
+    ReferenceDataModule, 
+   ],
   controllers: [AppController],
   providers: [AppService],
 })
