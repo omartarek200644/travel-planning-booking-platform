@@ -1,5 +1,5 @@
 
- import {
+import {
   BadRequestException,
   ForbiddenException,
   Injectable,
@@ -13,6 +13,7 @@ import {
   CreateRoomDto,
   SearchHotelsDto,
   UpdateHotelDto,
+  UpdateHotelPoliciesDto,
   UpdateRoomDto,
 } from './dto/hotel.dto';
 
@@ -74,6 +75,24 @@ export class HotelsService {
     dto: UpdateHotelDto,
   ) {
     const hotel = await this.getOwnedHotel(hotelId, userId);
+
+    Object.assign(hotel, dto);
+
+    return hotel.save();
+  }
+
+  async updateHotelPolicies(
+    hotelId: string,
+    userId: string,
+    dto: UpdateHotelPoliciesDto,
+  ) {
+    const hotel = await this.getOwnedHotel(hotelId, userId);
+
+    if (Object.keys(dto).length === 0) {
+      throw new BadRequestException(
+        'At least one policy field must be provided.',
+      );
+    }
 
     Object.assign(hotel, dto);
 
