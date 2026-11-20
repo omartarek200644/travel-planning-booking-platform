@@ -1,3 +1,5 @@
+import { unlink } from 'fs/promises';
+import { basename, join } from 'path';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
@@ -278,6 +280,64 @@ async addActivityImage(
   activity.images.push(imageUrl);
 
   return itinerary.save();
+}
+
+
+async deleteActivityImage(
+  id: string,
+  dayId: string,
+  activityId: string,
+  imageName: string,
+  userId: string,
+) {
+  const itinerary = await this.findOwnedDocument(id, userId);
+
+  const day = itinerary.days.find(
+    (item: any) => item._id.toString() === dayId,
+  );
+
+  if (!day) {
+    throw new NotFoundException('Itinerary day not found');
+  }
+
+  const activity = day.activities.find(
+    (item: any) => item._id.toString() === activityId,
+  );
+
+  if (!activity) {
+    throw new NotFoundException('Activity not found');
+  }
+
+  const safeImageName = basename(imageName);
+
+  if (safeImageName !== imageName) {
+    throw new BadRequestException('Invalid image filename');
+  }
+
+  const images = activity.images || [];
+
+  const imageIndex = images.findIndex(
+    (url: string) => basename(url) === safeImageName,
+  );
+
+  if (imageIndex === -1) {
+    throw new NotFoundException('Image not found');
+  }
+
+  const imageUrl = images[imageIndex];
+  activity.images.splice(imageIndex, 1);
+
+  await itinerary.save();
+
+  try {
+    await unlink(join(process.cwd(), 'uploads', safeImageName));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw error;
+    }
+  }
+
+  return { message: 'Image deleted successfully', imageUrl };
 }
 
 }
