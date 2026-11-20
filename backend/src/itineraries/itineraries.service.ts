@@ -239,4 +239,45 @@ async deleteActivity(
 
   return itinerary.save();
 }
+
+async addActivityImage(
+  id: string,
+  dayId: string,
+  activityId: string,
+  userId: string,
+  imageUrl: string,
+) {
+  const itinerary = await this.findOwnedDocument(id, userId);
+
+  const day = itinerary.days.find(
+    (item: any) => item._id.toString() === dayId,
+  );
+
+  if (!day) {
+    throw new NotFoundException('Itinerary day not found');
+  }
+
+  const activity = day.activities.find(
+    (item: any) => item._id.toString() === activityId,
+  );
+
+  if (!activity) {
+    throw new NotFoundException('Activity not found');
+  }
+
+  if (!activity.images) {
+    activity.images = [];
+  }
+
+  if (activity.images.length >= 5) {
+    throw new BadRequestException(
+      'An activity can have a maximum of 5 images',
+    );
+  }
+
+  activity.images.push(imageUrl);
+
+  return itinerary.save();
+}
+
 }
