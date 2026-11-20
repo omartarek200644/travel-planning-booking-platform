@@ -17,6 +17,7 @@ import { PaymentsService } from '../payments/payments.service';
 import { BOOKING_POLICIES } from '../bookings/config/policies';
 import { PolicyAcceptance, PolicyAcceptanceDocument } from '../bookings/schemas/policy-acceptance.schema';
 import { buildETicketPdf } from './eticket';
+import { groupBookings } from './booking-list';
 
 const HOLD_MINUTES = 10;
 const EXPIRY_CHECK_MS = 60_000;
@@ -99,6 +100,36 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       await this.restoreSeats(flightId, dto.cabinClass, dto.seats);
       throw err;
     }
+  }
+
+  // FLT-25: the user's bookings, grouped into upcoming, past and cancelled.
+  async listForUser(userId: string) {
+    const bookings = await this.bookings
+      .find({ userId: new Types.ObjectId(userId) })
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const flightIds = [...new Set(bookings.map((b) => String(b.flightId)))];
+    const flights = await this.flights
+      .find({ _id: { $in: flightIds } }, { flightNumber: 1, departureAt: 1 })
+      .lean();
+    const flightById = new Map(flights.map((f) => [String(f._id), f]));
+
+    const rows = bookings.map((b) => {
+      const flight = flightById.get(String(b.flightId));
+      return {
+        bookingId: b._id,
+        reference: b.reference ?? null,
+        status: b.status,
+        flightNumber: flight?.flightNumber ?? 'Unknown',
+        departureAt: flight?.departureAt ?? null,
+        cabinClass: b.cabinClass,
+        seats: b.seats,
+        totalPrice: b.totalPrice,
+      };
+    });
+
+    return groupBookings(rows, new Date());
   }
 
   // PAY-01: start (or resume) payment for one of the user's pending bookings.
