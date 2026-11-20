@@ -1,3 +1,4 @@
+import { ExchangeRateService } from './exchange-rate.service';
 import { unlink } from 'fs/promises';
 import { basename, join } from 'path';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
@@ -16,10 +17,14 @@ import { UpdateDayDto } from './dto/update-day.dto';
 @Injectable()
 export class ItinerariesService {
   constructor(
-    @InjectModel(Itinerary.name) private readonly model: Model<ItineraryDocument>,
-    @InjectModel(City.name) private readonly cityModel: Model<City>,
-  ) {}
+  @InjectModel(Itinerary.name)
+  private readonly model: Model<ItineraryDocument>,
 
+  @InjectModel(City.name)
+  private readonly cityModel: Model<City>,
+
+  private readonly exchangeRateService: ExchangeRateService,
+) {}
   private async findOwnedDocument(id: string, userId: string) {
     if (!isValidObjectId(id)) throw new NotFoundException('Itinerary not found');
     const itinerary = await this.model.findById(id);
@@ -421,71 +426,84 @@ async deleteBudget(
 async getBudgetSummary(id: string, userId: string) {
   const itinerary = await this.findOwnedDocument(id, userId);
 
-  const categories: Record<string, Record<string, number>> = {};
-  const dailyTotals = itinerary.days.map((day: any) => {
+  const displayCurrency = itinerary.displayCurrency.toUpperCase();
+  const categories: Record<string, number> = {};
+
+  const dailyTotals = [];
+
+  for (const day of itinerary.days) {
     const dailyCategories: Record<string, number> = {};
-    
-    const addAmount = (category: string, currency: string, amount: number) => {
-      if (!categories[category]) {
-        categories[category] = {};
-      }
 
-      categories[category][currency] =
-        (categories[category][currency] || 0) + amount;
+    const addAmount = async (
+      category: string,
+      currency: string,
+      amount: number,
+    ) => {
+      const convertedAmount =
+        await this.exchangeRateService.convertAmount(
+          amount,
+          currency,
+          displayCurrency,
+        );
 
-      dailyCategories[currency] =
-        (dailyCategories[currency] || 0) + amount;
+      categories[category] =
+        (categories[category] || 0) + convertedAmount;
+
+      dailyCategories[category] =
+        (dailyCategories[category] || 0) + convertedAmount;
     };
 
     for (const budget of day.budgets || []) {
-      addAmount(
+      await addAmount(
         budget.category,
-        (budget.currency || itinerary.displayCurrency).toUpperCase(),
+        (budget.currency || displayCurrency).toUpperCase(),
         Number(budget.amount) || 0,
       );
     }
 
     for (const activity of day.activities || []) {
-      addAmount(
+      await addAmount(
         'activities',
-        itinerary.displayCurrency.toUpperCase(),
+        displayCurrency,
         Number(activity.cost) || 0,
       );
-   for (const transport of itinerary.transportCosts || []) {
-  if (transport.dayNumber === day.dayNumber) {
-    addAmount(
-      'intercity_transportation',
-      (transport.currency || itinerary.displayCurrency).toUpperCase(),
-      Number(transport.amount) || 0,
-    );
-  }
-}
     }
 
-    return {
+    for (const transport of itinerary.transportCosts || []) {
+      if (transport.dayNumber === day.dayNumber) {
+        await addAmount(
+          'intercity_transportation',
+          transport.currency.toUpperCase(),
+          Number(transport.amount) || 0,
+        );
+      }
+    }
+
+    dailyTotals.push({
       dayNumber: day.dayNumber,
       date: day.date,
       city: day.city,
-      totalsByCurrency: dailyCategories,
-    };
-  });
-
-  const totalByCurrency: Record<string, number> = {};
-
-  for (const category of Object.values(categories)) {
-    for (const [currency, amount] of Object.entries(category)) {
-      totalByCurrency[currency] =
-        (totalByCurrency[currency] || 0) + amount;
-    }
+      totalsByCategory: dailyCategories,
+      total: Object.values(dailyCategories).reduce(
+        (sum, amount) => sum + amount,
+        0,
+      ),
+      currency: displayCurrency,
+    });
   }
 
+  const total = Object.values(categories).reduce(
+    (sum, amount) => sum + amount,
+    0,
+  );
+
   return {
-    displayCurrency: itinerary.displayCurrency,
+    displayCurrency,
     categories,
     dailyTotals,
-    totalByCurrency,
-    note: 'Amounts are grouped by currency. Currency conversion will be applied when exchange rates are implemented.',
+    total,
   };
+}
 async addTransportCost(
   id: string,
   userId: string,
