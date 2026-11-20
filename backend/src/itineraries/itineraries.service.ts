@@ -1,13 +1,39 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import { Itinerary, ItineraryDocument } from './schemas/itinerary.schema';
 import { CreateItineraryDto } from './dto/create-itinerary.dto';
 import { UpdateItineraryDto } from './dto/update-itinerary.dto';
+import { CreateDayDto } from './dto/create-day.dto';
+import { UpdateDayDto } from './dto/update-day.dto';
 
 @Injectable()
 export class ItinerariesService {
   constructor(@InjectModel(Itinerary.name) private readonly model: Model<ItineraryDocument>) {}
+
+  private async findOwnedDocument(id: string, userId: string) {
+    if (!isValidObjectId(id)) throw new NotFoundException('Itinerary not found');
+    const itinerary = await this.model.findById(id);
+    if (!itinerary) throw new NotFoundException('Itinerary not found');
+    if (itinerary.ownerId.toString() !== userId) {
+      throw new ForbiddenException('You can only modify your own itinerary');
+    }
+    return itinerary;
+  }
+
+  private dateForDay(startDate: Date, zeroBasedIndex: number): Date {
+    const date = new Date(startDate);
+    date.setUTCHours(0, 0, 0, 0);
+    date.setUTCDate(date.getUTCDate() + zeroBasedIndex);
+    return date;
+  }
+
+  private refreshDayNumbersAndDates(itinerary: ItineraryDocument): void {
+    itinerary.days.forEach((day, index) => {
+      day.dayNumber = index + 1;
+      day.date = this.dateForDay(itinerary.startDate, index);
+    });
+  }
 
   async create(userId: string, dto: CreateItineraryDto) {
     return this.model.create({ ...dto, ownerId: new Types.ObjectId(userId), startDate: new Date(dto.startDate), displayCurrency: dto.displayCurrency?.toUpperCase() ?? 'USD' });
@@ -26,11 +52,55 @@ export class ItinerariesService {
   }
 
   async update(id: string, userId: string, dto: UpdateItineraryDto) {
-    const itinerary = await this.model.findOne({ _id: id, ownerId: userId });
-    if (!itinerary) throw new NotFoundException('Itinerary not found');
+    const itinerary = await this.findOwnedDocument(id, userId);
     Object.assign(itinerary, dto);
-    if (dto.startDate) itinerary.startDate = new Date(dto.startDate);
+    if (dto.startDate) {
+      itinerary.startDate = new Date(dto.startDate);
+      this.refreshDayNumbersAndDates(itinerary);
+    }
     if (dto.displayCurrency) itinerary.displayCurrency = dto.displayCurrency.toUpperCase();
+    return itinerary.save();
+  }
+
+  async addDay(id: string, userId: string, dto: CreateDayDto) {
+    const itinerary = await this.findOwnedDocument(id, userId);
+    itinerary.days.push({
+      dayNumber: itinerary.days.length + 1,
+      date: this.dateForDay(itinerary.startDate, itinerary.days.length),
+      city: dto.city?.trim() ?? '',
+    } as any);
+    return itinerary.save();
+  }
+
+  async updateDay(id: string, dayId: string, userId: string, dto: UpdateDayDto) {
+    const itinerary = await this.findOwnedDocument(id, userId);
+    if (!isValidObjectId(dayId)) throw new NotFoundException('Itinerary day not found');
+    const day = itinerary.days.find((item: any) => item._id?.toString() === dayId);
+    if (!day) throw new NotFoundException('Itinerary day not found');
+    if (dto.city !== undefined) day.city = dto.city.trim();
+    return itinerary.save();
+  }
+
+  async deleteDay(id: string, dayId: string, userId: string) {
+    const itinerary = await this.findOwnedDocument(id, userId);
+    if (!isValidObjectId(dayId)) throw new NotFoundException('Itinerary day not found');
+    const index = itinerary.days.findIndex((item: any) => item._id?.toString() === dayId);
+    if (index < 0) throw new NotFoundException('Itinerary day not found');
+    itinerary.days.splice(index, 1);
+    this.refreshDayNumbersAndDates(itinerary);
+    return itinerary.save();
+  }
+
+  async reorderDays(id: string, userId: string, dayIds: string[]) {
+    const itinerary = await this.findOwnedDocument(id, userId);
+    const currentDays = [...itinerary.days];
+    const currentIds = currentDays.map((day: any) => day._id?.toString());
+    if (dayIds.length !== currentIds.length || new Set(dayIds).size !== dayIds.length || dayIds.some((dayId) => !currentIds.includes(dayId))) {
+      throw new BadRequestException('dayIds must contain every existing day ID exactly once');
+    }
+    const orderedDays = dayIds.map((dayId) => currentDays.find((day: any) => day._id?.toString() === dayId)!);
+    itinerary.days.splice(0, itinerary.days.length, ...orderedDays);
+    this.refreshDayNumbersAndDates(itinerary);
     return itinerary.save();
   }
 
