@@ -2,6 +2,7 @@ import { ExchangeRateService } from './exchange-rate.service';
 import {
   Body,
   Controller,
+  ParseIntPipe,
   Query,
   Delete,
   Get,
@@ -29,6 +30,7 @@ import { CreateActivityDto, UpdateActivityDto } from './dto/activity.dto';
 import { CreateBudgetDto, UpdateBudgetDto } from './dto/budget.dto';
 import { ItinerariesService } from './itineraries.service';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { SearchFlightsDto } from '../flights/dto/search-flights.dto';
 
 @ApiTags('Itineraries')
 @Controller('itineraries')
@@ -46,6 +48,8 @@ export class ItinerariesController {
 @Get('public')
 findPublic(@Query('search') search?: string) {
   return this.itineraries.findPublic(search);
+}
+
 @Post(':id/clone')
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -56,7 +60,22 @@ clone(
   return this.itineraries.clone(id, userId);
 }
 }
-  @Get(':id')
+ @Get(':id/flights')
+@ApiBearerAuth()
+searchItineraryFlights(
+  @Param('id') id: string,
+  @CurrentUser('sub') userId: string,
+  @Query('dayNumber', ParseIntPipe) dayNumber: number,
+  @Query() searchDto: Partial<SearchFlightsDto>,
+) {
+  return this.itineraries.searchItineraryFlights(
+    id,
+    userId,
+    dayNumber,
+    searchDto,
+  );
+}
+@Get(':id')
   findOne(@Param('id') id: string, @CurrentUser('sub') userId?: string) { return this.itineraries.findOne(id, userId); }
 
   @Patch(':id') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
