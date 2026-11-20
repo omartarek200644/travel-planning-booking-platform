@@ -19,6 +19,7 @@ import {
   Comment,
   CommentDocument,
 } from './schemas/comment.schema';
+import { User, UserDocument } from '../users/schemas/user.schema';
 
 @Injectable()
 export class BlogService {
@@ -28,6 +29,8 @@ export class BlogService {
 
     @InjectModel(Comment.name)
     private readonly commentModel: Model<CommentDocument>,
+    @InjectModel(User.name)
+    private readonly userModel: Model<UserDocument>,
   ) {}
 
   private validateObjectId(id: string): void {
@@ -77,6 +80,41 @@ export class BlogService {
       .sort({ createdAt: -1 })
       .exec();
   }
+  // SEARCH POSTS BY TITLE, TAGS, OR AUTHOR
+async searchPosts(searchTerm: string) {
+  if (!searchTerm?.trim()) {
+    throw new BadRequestException('Search term is required');
+  }
+
+  const term = searchTerm.trim();
+  const escapedTerm = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regex = new RegExp(escapedTerm, 'i');
+
+  const authors = await this.userModel
+    .find({
+      $or: [
+        { firstName: regex },
+        { lastName: regex },
+      ],
+    })
+    .select('_id')
+    .exec();
+
+  const authorIds = authors.map((author) => author._id);
+
+  return this.postModel
+    .find({
+      status: PostStatus.PUBLISHED,
+      $or: [
+        { title: regex },
+        { tags: regex },
+        { author: { $in: authorIds } },
+      ],
+    })
+    .populate('author', 'firstName lastName avatarUrl')
+    .sort({ createdAt: -1 })
+    .exec();
+}
 
   // GET ONE PUBLISHED POST
   async getPost(postId: string) {
