@@ -8,6 +8,7 @@ import { City } from '../reference-data/schemas/city.schema';
 import { CreateItineraryDto } from './dto/create-itinerary.dto';
 import { UpdateItineraryDto } from './dto/update-itinerary.dto';
 import { CreateActivityDto, UpdateActivityDto } from './dto/activity.dto';
+import { CreateBudgetDto, UpdateBudgetDto } from './dto/budget.dto';
 import { CreateDayDto } from './dto/create-day.dto';
 import { UpdateDayDto } from './dto/update-day.dto';
 
@@ -338,6 +339,81 @@ async deleteActivityImage(
   }
 
   return { message: 'Image deleted successfully', imageUrl };
+}
+
+async addBudget(
+  id: string,
+  dayId: string,
+  userId: string,
+  dto: CreateBudgetDto,
+) {
+  const itinerary = await this.findOwnedDocument(id, userId);
+
+  const day = itinerary.days.find(
+    (item: any) => item._id.toString() === dayId,
+  );
+
+  if (!day) {
+    throw new NotFoundException('Itinerary day not found');
+  }
+
+  if (!day.budgets) {
+    day.budgets = [];
+  }
+
+  day.budgets.push(dto as any);
+
+  return itinerary.save();
+}
+
+async updateBudget(
+  id: string,
+  budgetId: string,
+  userId: string,
+  dto: UpdateBudgetDto,
+) {
+  const itinerary = await this.findOwnedDocument(id, userId);
+
+  let budget: any = null;
+
+  for (const day of itinerary.days) {
+    budget = (day.budgets || []).find(
+      (item: any) => item._id.toString() === budgetId,
+    );
+
+    if (budget) {
+      break;
+    }
+  }
+
+  if (!budget) {
+    throw new NotFoundException('Budget entry not found');
+  }
+
+  Object.assign(budget, dto);
+
+  return itinerary.save();
+}
+
+async deleteBudget(
+  id: string,
+  budgetId: string,
+  userId: string,
+) {
+  const itinerary = await this.findOwnedDocument(id, userId);
+
+  for (const day of itinerary.days) {
+    const budgetIndex = (day.budgets || []).findIndex(
+      (item: any) => item._id.toString() === budgetId,
+    );
+
+    if (budgetIndex !== -1) {
+      day.budgets.splice(budgetIndex, 1);
+      return itinerary.save();
+    }
+  }
+
+  throw new NotFoundException('Budget entry not found');
 }
 
 }
