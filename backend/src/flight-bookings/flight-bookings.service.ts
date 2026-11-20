@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -13,6 +14,8 @@ import { FlightBooking, FlightBookingDocument } from './schemas/flight-booking.s
 import { CreateHoldDto } from './dto/create-hold.dto';
 import { priceBooking } from './booking-pricing';
 import { PaymentsService } from '../payments/payments.service';
+import { BOOKING_POLICIES } from '../bookings/config/policies';
+import { PolicyAcceptance, PolicyAcceptanceDocument } from '../bookings/schemas/policy-acceptance.schema';
 
 const HOLD_MINUTES = 10;
 const EXPIRY_CHECK_MS = 60_000;
@@ -26,6 +29,8 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
   constructor(
     @InjectModel(Flight.name) private readonly flights: Model<FlightDocument>,
     @InjectModel(FlightBooking.name) private readonly bookings: Model<FlightBookingDocument>,
+    @InjectModel(PolicyAcceptance.name)
+    private readonly acceptances: Model<PolicyAcceptanceDocument>,
     private readonly payments: PaymentsService,
   ) {}
 
@@ -108,6 +113,9 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       throw new ConflictException('This booking is no longer awaiting payment');
     }
 
+    // PAY-02: payment is blocked until every flight policy is accepted for this booking.
+    await this.assertPoliciesAccepted(booking._id, userId);
+
     // Retry: reuse the existing PaymentIntent if Stripe still considers it open.
     if (booking.paymentIntentId) {
       const existing = await this.payments.retrieveIntent(booking.paymentIntentId);
@@ -138,6 +146,24 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       amount: intent.amount,
       currency: intent.currency,
     };
+  }
+
+  // PAY-02: every required flight policy must be accepted for this booking and user.
+  private async assertPoliciesAccepted(bookingId: Types.ObjectId, userId: string): Promise<void> {
+    const accepted = await this.acceptances
+      .find({ userId: new Types.ObjectId(userId), bookingType: 'flight', bookingId })
+      .lean();
+
+    const acceptedKeys = new Set(accepted.map((a) => `${a.policyId}:${a.policyVersion}`));
+    const missing = BOOKING_POLICIES.flight
+      .filter((p) => !acceptedKeys.has(`${p.id}:${p.version}`))
+      .map((p) => p.id);
+
+    if (missing.length > 0) {
+      throw new ForbiddenException(
+        `Accept the booking policies before paying. Missing: ${missing.join(', ')}`,
+      );
+    }
   }
 
   async releaseExpiredHolds(): Promise<number> {
