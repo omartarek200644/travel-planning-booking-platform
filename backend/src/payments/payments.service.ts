@@ -43,6 +43,15 @@ export class PaymentsService {
     }
   }
 
+  // FLT-26 / PAY-03: refund part or all of a paid PaymentIntent.
+  // The idempotency key stops a retried request from refunding twice.
+  createRefund(paymentIntentId: string, amountCents: number, idempotencyKey: string): Promise<Stripe.Refund> {
+    return this.stripe.refunds.create(
+      { payment_intent: paymentIntentId, amount: amountCents },
+      { idempotencyKey },
+    );
+  }
+
   async handleWebhook(rawBody: Buffer | undefined, signature: string) {
     if (!rawBody || !signature) {
       throw new BadRequestException('Missing body or signature');
