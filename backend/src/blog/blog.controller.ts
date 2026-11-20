@@ -11,6 +11,8 @@ import {
   UseGuards,
   UseInterceptors,
   UploadedFiles,
+  ParseIntPipe,
+  DefaultValuePipe,
 } from '@nestjs/common';
 
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
@@ -26,10 +28,16 @@ import { blogUploadOptions } from './blog-upload.config';
 export class BlogController {
   constructor(private readonly blogService: BlogService) {}
 
-  // GET ALL PUBLISHED POSTS
+  // GET PUBLISHED POSTS WITH PAGINATION AND OPTIONAL TAG FILTER
   @Get()
-  getPublishedPosts() {
-    return this.blogService.getPublishedPosts();
+  getPublishedPosts(
+    @Query('page', new DefaultValuePipe(1), ParseIntPipe)
+    page: number,
+    @Query('limit', new DefaultValuePipe(10), ParseIntPipe)
+    limit: number,
+    @Query('tag') tag?: string,
+  ) {
+    return this.blogService.getPublishedPosts(page, limit, tag);
   }
 
   // SEARCH POSTS
