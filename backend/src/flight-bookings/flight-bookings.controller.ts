@@ -1,4 +1,4 @@
-import { Body, Controller, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Param, Post, UseGuards } from '@nestjs/common';
 import { FlightBookingsService } from './flight-bookings.service';
 import { CreateHoldDto } from './dto/create-hold.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -17,5 +17,10 @@ export class FlightBookingsController {
   @Post('hold')
   hold(@CurrentUser('sub') userId: string, @Body() dto: CreateHoldDto) {
     return this.service.createHold(userId, dto);
+  }
+
+  @Post(':id/pay')
+  pay(@CurrentUser('sub') userId: string, @Param('id') id: string) {
+    return this.service.startPayment(userId, id);
   }
 }
