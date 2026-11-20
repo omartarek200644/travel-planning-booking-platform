@@ -22,11 +22,21 @@ export class Comment {
   })
   author: Types.ObjectId;
 
-  @Prop({ required: true, trim: true, maxlength: 500 })
+  @Prop({
+    required: true,
+    trim: true,
+    minlength: 1,
+    maxlength: 500,
+    validate: {
+      validator: (content: string) =>
+        typeof content === 'string' && content.trim().length > 0,
+      message: 'Comment cannot be empty',
+    },
+  })
   content: string;
 }
 
 export const CommentSchema = SchemaFactory.createForClass(Comment);
 
-CommentSchema.index({ post: 1, createdAt: -1 });
+CommentSchema.index({ post: 1, createdAt: 1 });
 CommentSchema.index({ author: 1, createdAt: -1 });
