@@ -1,5 +1,4 @@
 import { ExchangeRateService } from './exchange-rate.service';
-import { HttpModule } from '@nestjs/axios';
 import {
   ExchangeRate,
   ExchangeRateSchema,
