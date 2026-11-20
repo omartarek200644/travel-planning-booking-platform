@@ -1,9 +1,10 @@
+
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe as NestValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { NestExpressApplication } from '@nestjs/platform-express';
-import * as express from 'express';
 import { join } from 'path';
+
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { ValidationPipe } from './common/pipes/validation.pipe';
@@ -15,10 +16,10 @@ async function bootstrap() {
     { rawBody: true },
   );
 
-  app.use(
-    '/uploads',
-    express.static(join(process.cwd(), 'uploads')),
-  );
+  // Serve uploaded blog images
+  app.useStaticAssets(join(process.cwd(), 'uploads'), {
+    prefix: '/uploads/',
+  });
 
   app.setGlobalPrefix('api');
 
@@ -43,9 +44,10 @@ async function bootstrap() {
   const sessionExpiryGuard = app.get(SessionExpiryGuard);
   app.useGlobalGuards(sessionExpiryGuard);
 
-  // Custom validation pipe for DTOs (optional, can be used per-controller)
+  // Custom validation pipe
   // app.useGlobalPipes(new ValidationPipe());
 
+  // Global exception filter
   app.useGlobalFilters(new HttpExceptionFilter());
 
   const config = new DocumentBuilder()
@@ -85,6 +87,7 @@ async function bootstrap() {
 
   const port = process.env.PORT ?? 3000;
   await app.listen(port);
+
   console.log(`🚀 Application running on: http://localhost:${port}`);
   console.log(`📚 Swagger docs available at: http://localhost:${port}/api/docs`);
 }
