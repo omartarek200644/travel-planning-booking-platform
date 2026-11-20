@@ -5,6 +5,7 @@ import { Itinerary, ItineraryDocument } from './schemas/itinerary.schema';
 import { City } from '../reference-data/schemas/city.schema';
 import { CreateItineraryDto } from './dto/create-itinerary.dto';
 import { UpdateItineraryDto } from './dto/update-itinerary.dto';
+import { CreateActivityDto, UpdateActivityDto } from './dto/activity.dto';
 import { CreateDayDto } from './dto/create-day.dto';
 import { UpdateDayDto } from './dto/update-day.dto';
 
@@ -158,5 +159,84 @@ private groupDaysByCity(days: any[]) {
   }
 
   return groups;
+}
+async addActivity(
+  id: string,
+  dayId: string,
+  userId: string,
+  dto: CreateActivityDto,
+) {
+  const itinerary = await this.findOwnedDocument(id, userId);
+
+  const day = itinerary.days.find(
+    (item: any) => item._id.toString() === dayId,
+  );
+
+  if (!day) {
+    throw new NotFoundException('Itinerary day not found');
+  }
+
+  day.activities.push(dto as any);
+
+  return itinerary.save();
+}
+
+async updateActivity(
+  id: string,
+  dayId: string,
+  activityId: string,
+  userId: string,
+  dto: UpdateActivityDto,
+) {
+  const itinerary = await this.findOwnedDocument(id, userId);
+
+  const day = itinerary.days.find(
+    (item: any) => item._id.toString() === dayId,
+  );
+
+  if (!day) {
+    throw new NotFoundException('Itinerary day not found');
+  }
+
+  const activity = day.activities.find(
+    (item: any) => item._id.toString() === activityId,
+  );
+
+  if (!activity) {
+    throw new NotFoundException('Activity not found');
+  }
+
+  Object.assign(activity, dto);
+
+  return itinerary.save();
+}
+
+async deleteActivity(
+  id: string,
+  dayId: string,
+  activityId: string,
+  userId: string,
+) {
+  const itinerary = await this.findOwnedDocument(id, userId);
+
+  const day = itinerary.days.find(
+    (item: any) => item._id.toString() === dayId,
+  );
+
+  if (!day) {
+    throw new NotFoundException('Itinerary day not found');
+  }
+
+  const activityIndex = day.activities.findIndex(
+    (item: any) => item._id.toString() === activityId,
+  );
+
+  if (activityIndex === -1) {
+    throw new NotFoundException('Activity not found');
+  }
+
+  day.activities.splice(activityIndex, 1);
+
+  return itinerary.save();
 }
 }
