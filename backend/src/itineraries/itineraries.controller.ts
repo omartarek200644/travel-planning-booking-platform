@@ -229,7 +229,7 @@ getBudgetSummary(
 @ApiBearerAuth()
 addTransportCost(
   @Param('id') id: string,
-  @CurrentUser('userId') userId: string,
+  @CurrentUser('sub') userId: string,
   @Body() dto: CreateTransportCostDto,
 ) {
   return this.itineraries.addTransportCost(id, userId, dto);
@@ -240,7 +240,7 @@ addTransportCost(
 updateTransportCost(
   @Param('id') id: string,
   @Param('transportCostId') transportCostId: string,
-  @CurrentUser('userId') userId: string,
+ @CurrentUser('sub') userId: string,
   @Body() dto: UpdateTransportCostDto,
 ) {
   return this.itineraries.updateTransportCost(
@@ -256,7 +256,7 @@ updateTransportCost(
 deleteTransportCost(
   @Param('id') id: string,
   @Param('transportCostId') transportCostId: string,
-  @CurrentUser('userId') userId: string,
+  @CurrentUser('sub') userId: string,
 ) {
   return this.itineraries.deleteTransportCost(
     id,
