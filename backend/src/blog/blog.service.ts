@@ -49,7 +49,22 @@ export class BlogService {
     }
   }
 
-  // CREATE POST
+  private normalizeTags(tags?: string[]): string[] {
+    const normalized = (tags ?? []).map((tag) => tag.trim());
+
+    if (
+      normalized.length > 5 ||
+      normalized.some((tag) => !tag || tag.length > 30)
+    ) {
+      throw new BadRequestException(
+        'A post can have at most 5 non-empty tags, each up to 30 characters',
+      );
+    }
+
+    return normalized;
+  }
+
+  // CREATE POST - BLG-01, BLG-08
   async createPost(
     userId: string,
     data: {
@@ -61,37 +76,73 @@ export class BlogService {
   ) {
     this.validateObjectId(userId);
 
-    const tags = data.tags ?? [];
-
-    if (tags.length > 5) {
+    if (!data.title?.trim() || !data.content?.trim()) {
       throw new BadRequestException(
-        'A post can have at most 5 tags',
+        'Post title and content are required',
       );
     }
 
-    if (tags.some((tag) => tag.length > 30)) {
-      throw new BadRequestException(
-        'Each tag must be at most 30 characters',
-      );
+    if (
+      data.status &&
+      !Object.values(PostStatus).includes(data.status)
+    ) {
+      throw new BadRequestException('Invalid post status');
     }
+
+    const tags = this.normalizeTags(data.tags);
 
     return this.postModel.create({
       ...data,
+      title: data.title.trim(),
+      content: data.content.trim(),
       tags,
       author: new Types.ObjectId(userId),
     });
   }
 
-  // GET ALL PUBLISHED POSTS
-  async getPublishedPosts() {
-    return this.postModel
-      .find({ status: PostStatus.PUBLISHED })
-      .populate('author', 'firstName lastName avatarUrl')
-      .sort({ createdAt: -1 })
-      .exec();
+  // GET PUBLISHED POSTS WITH PAGINATION AND TAG FILTER - BLG-02, BLG-08
+  async getPublishedPosts(
+    page = 1,
+    limit = 10,
+    tag?: string,
+  ) {
+    page = Math.max(1, Number(page) || 1);
+    limit = Math.min(50, Math.max(1, Number(limit) || 10));
+
+    const filter: any = {
+      status: PostStatus.PUBLISHED,
+    };
+
+    if (tag?.trim()) {
+      const escapedTag = tag
+        .trim()
+        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+      filter.tags = new RegExp(`^${escapedTag}$`, 'i');
+    }
+
+    const [posts, total] = await Promise.all([
+      this.postModel
+        .find(filter)
+        .populate('author', 'firstName lastName avatarUrl')
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .exec(),
+
+      this.postModel.countDocuments(filter),
+    ]);
+
+    return {
+      data: posts,
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
   }
 
-  // SEARCH POSTS BY TITLE, TAGS, OR AUTHOR
+  // SEARCH POSTS BY TITLE, TAGS, OR AUTHOR - BLG-09
   async searchPosts(searchTerm: string) {
     if (!searchTerm?.trim()) {
       throw new BadRequestException('Search term is required');
@@ -113,7 +164,7 @@ export class BlogService {
 
     const authorIds = authors.map((author) => author._id);
 
-    return this.postModel
+    const posts = await this.postModel
       .find({
         status: PostStatus.PUBLISHED,
         $or: [
@@ -123,11 +174,40 @@ export class BlogService {
         ],
       })
       .populate('author', 'firstName lastName avatarUrl')
-      .sort({ createdAt: -1 })
       .exec();
+
+    const results = await Promise.all(
+      posts.map(async (post) => {
+        const commentsCount = await this.commentModel.countDocuments({
+          post: post._id,
+        });
+
+        const likesCount = post.likes?.length ?? 0;
+
+        return {
+          ...post.toObject(),
+          likesCount,
+          commentsCount,
+          interactionScore: likesCount + commentsCount,
+          excerpt:
+            post.content.length > 180
+              ? `${post.content.substring(0, 180)}...`
+              : post.content,
+        };
+      }),
+    );
+
+    results.sort(
+      (a, b) =>
+        b.interactionScore - a.interactionScore ||
+        new Date(b.createdAt).getTime() -
+          new Date(a.createdAt).getTime(),
+    );
+
+    return results;
   }
 
-  // GET ONE PUBLISHED POST
+  // GET ONE PUBLISHED POST - BLG-02
   async getPost(postId: string) {
     this.validateObjectId(postId);
 
@@ -143,26 +223,48 @@ export class BlogService {
       throw new NotFoundException('Post not found');
     }
 
-    return post;
+    const commentsCount = await this.commentModel.countDocuments({
+      post: post._id,
+    });
+
+    return {
+      ...post.toObject(),
+      likesCount: post.likes?.length ?? 0,
+      commentsCount,
+    };
   }
 
-  // GET MY POSTS
+  // GET MY POSTS INCLUDING DRAFTS - BLG-03
   async getMyPosts(userId: string) {
     this.validateObjectId(userId);
 
-    return this.postModel
+    const posts = await this.postModel
       .find({ author: new Types.ObjectId(userId) })
       .sort({ createdAt: -1 })
       .exec();
+
+    return Promise.all(
+      posts.map(async (post) => {
+        const commentsCount = await this.commentModel.countDocuments({
+          post: post._id,
+        });
+
+        return {
+          ...post.toObject(),
+          likesCount: post.likes?.length ?? 0,
+          commentsCount,
+        };
+      }),
+    );
   }
 
-  // GET PUBLIC AUTHOR PROFILE
+  // GET PUBLIC AUTHOR PROFILE - BLG-12 (PARTIAL)
   async getAuthorProfile(authorId: string) {
     this.validateObjectId(authorId);
 
     const author = await this.userModel
       .findById(authorId)
-      .select('firstName lastName avatarUrl')
+      .select('firstName lastName avatarUrl createdAt')
       .exec();
 
     if (!author) {
@@ -183,7 +285,7 @@ export class BlogService {
     };
   }
 
-  // UPDATE POST
+  // UPDATE POST - BLG-04, BLG-08
   async updatePost(
     postId: string,
     userId: string,
@@ -209,13 +311,29 @@ export class BlogService {
       );
     }
 
-    if (data.tags) {
-      if (
-        data.tags.length > 5 ||
-        data.tags.some((tag) => tag.length > 30)
-      ) {
-        throw new BadRequestException('Invalid tags');
+    if (data.title !== undefined) {
+      if (!data.title.trim()) {
+        throw new BadRequestException('Post title is required');
       }
+      data.title = data.title.trim();
+    }
+
+    if (data.content !== undefined) {
+      if (!data.content.trim()) {
+        throw new BadRequestException('Post content is required');
+      }
+      data.content = data.content.trim();
+    }
+
+    if (data.tags !== undefined) {
+      data.tags = this.normalizeTags(data.tags);
+    }
+
+    if (
+      data.status &&
+      !Object.values(PostStatus).includes(data.status)
+    ) {
+      throw new BadRequestException('Invalid post status');
     }
 
     Object.assign(post, data);
@@ -223,7 +341,7 @@ export class BlogService {
     return post.save();
   }
 
-  // DELETE POST
+  // DELETE POST AND ITS COMMENTS/IMAGES - BLG-04
   async deletePost(postId: string, userId: string) {
     this.validateObjectId(postId);
     this.validateObjectId(userId);
@@ -241,38 +359,87 @@ export class BlogService {
     }
 
     await this.commentModel.deleteMany({ post: post._id });
+
+    for (const imageUrl of post.images ?? []) {
+      const imageName = basename(imageUrl);
+
+      if (
+        imageUrl === `/uploads/blog/${imageName}` &&
+        /\.(jpg|jpeg|png)$/i.test(imageName)
+      ) {
+        const imagePath = join(
+          process.cwd(),
+          'uploads',
+          'blog',
+          imageName,
+        );
+
+        await unlink(imagePath).catch(() => undefined);
+      }
+    }
+
     await post.deleteOne();
 
     return { message: 'Post deleted successfully' };
   }
 
-  // LIKE / UNLIKE POST
+  // LIKE / UNLIKE POST - BLG-06
   async toggleLike(postId: string, userId: string) {
     this.validateObjectId(postId);
     this.validateObjectId(userId);
 
-    const post = await this.postModel.findById(postId);
+    const userObjectId = new Types.ObjectId(userId);
+
+    // Atomic update prevents two simultaneous requests
+    // from accidentally adding the same user's like twice.
+    const post = await this.postModel.findOneAndUpdate(
+      {
+        _id: postId,
+        status: PostStatus.PUBLISHED,
+      },
+      [
+        {
+          $set: {
+            likes: {
+              $cond: [
+                {
+                  $in: [
+                    userObjectId,
+                    { $ifNull: ['$likes', []] },
+                  ],
+                },
+                {
+                  $filter: {
+                    input: { $ifNull: ['$likes', []] },
+                    as: 'like',
+                    cond: {
+                      $ne: ['$$like', userObjectId],
+                    },
+                  },
+                },
+                {
+                  $concatArrays: [
+                    { $ifNull: ['$likes', []] },
+                    [userObjectId],
+                  ],
+                ],
+              ],
+            },
+          },
+        },
+      ] as any,
+      { new: true },
+    );
 
     if (!post) {
-      throw new NotFoundException('Post not found');
+      throw new NotFoundException('Published post not found');
     }
 
-    const alreadyLiked = post.likes.some(
+    const liked = (post.likes ?? []).some(
       (id) => id.toString() === userId,
     );
 
-    if (alreadyLiked) {
-      post.likes = post.likes.filter(
-        (id) => id.toString() !== userId,
-      ) as Types.ObjectId[];
-    } else {
-      post.likes.push(new Types.ObjectId(userId));
-    }
-
-    await post.save();
-
-    // NOTIFY POST AUTHOR ABOUT A NEW LIKE
-    if (!alreadyLiked && post.author.toString() !== userId) {
+    if (liked && post.author.toString() !== userId) {
       await this.notificationsService.create({
         userId: post.author,
         type: NotificationType.BLOG_POST_LIKED,
@@ -286,12 +453,12 @@ export class BlogService {
     }
 
     return {
-      liked: !alreadyLiked,
-      likesCount: post.likes.length,
+      liked,
+      likesCount: post.likes?.length ?? 0,
     };
   }
 
-  // CREATE COMMENT
+  // CREATE COMMENT - BLG-05
   async createComment(
     postId: string,
     userId: string,
@@ -312,9 +479,7 @@ export class BlogService {
     });
 
     if (!post) {
-      throw new NotFoundException(
-        'Published post not found',
-      );
+      throw new NotFoundException('Published post not found');
     }
 
     const comment = await this.commentModel.create({
@@ -323,7 +488,6 @@ export class BlogService {
       content: content.trim(),
     });
 
-    // NOTIFY POST AUTHOR ABOUT A NEW COMMENT
     if (post.author.toString() !== userId) {
       await this.notificationsService.create({
         userId: post.author,
@@ -341,18 +505,27 @@ export class BlogService {
     return comment;
   }
 
-  // GET POST COMMENTS
+  // GET COMMENTS IN CHRONOLOGICAL ORDER - BLG-05
   async getComments(postId: string) {
     this.validateObjectId(postId);
+
+    const post = await this.postModel.findOne({
+      _id: postId,
+      status: PostStatus.PUBLISHED,
+    });
+
+    if (!post) {
+      throw new NotFoundException('Published post not found');
+    }
 
     return this.commentModel
       .find({ post: new Types.ObjectId(postId) })
       .populate('author', 'firstName lastName avatarUrl')
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: 1 })
       .exec();
   }
 
-  // UPDATE COMMENT
+  // UPDATE COMMENT - BLG-07
   async updateComment(
     commentId: string,
     userId: string,
@@ -382,7 +555,7 @@ export class BlogService {
     return comment.save();
   }
 
-  // DELETE COMMENT
+  // DELETE COMMENT - BLG-07
   async deleteComment(
     commentId: string,
     userId: string,
@@ -409,7 +582,7 @@ export class BlogService {
     };
   }
 
-  // UPLOAD IMAGES TO A POST
+  // UPLOAD IMAGES TO A POST - BLG-10, GEN-08
   async uploadPostImages(
     postId: string,
     userId: string,
@@ -464,7 +637,7 @@ export class BlogService {
     }
   }
 
-  // REMOVE IMAGE FROM A POST
+  // REMOVE IMAGE FROM A POST - BLG-10
   async removePostImage(
     postId: string,
     userId: string,
@@ -505,11 +678,9 @@ export class BlogService {
       throw new NotFoundException('Image not found in this post');
     }
 
-    // UPDATE DATABASE FIRST
     post.images.splice(imageIndex, 1);
     await post.save();
 
-    // THEN REMOVE THE PHYSICAL FILE
     const imagePath = join(
       process.cwd(),
       'uploads',
