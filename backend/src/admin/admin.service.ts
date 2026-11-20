@@ -29,6 +29,8 @@ import {
 import { IBookingAdminProvider } from './interfaces/booking-admin.interface';
 import { IReportAdminProvider } from './interfaces/report-admin.interface';
 import { AuditLogService } from './audit-log.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { NotificationType } from '../notifications/schemas/notification.schema';
 
 @Injectable()
 export class AdminService {
@@ -41,6 +43,7 @@ export class AdminService {
 
     private configService: ConfigService,
     private auditLogService: AuditLogService,
+    private notificationsService: NotificationsService,
   ) {}
 
   private flightBookingProvider?: IBookingAdminProvider;
@@ -103,6 +106,7 @@ export class AdminService {
       role,
       status: UserStatus.ACTIVE,
       emailVerified: true,
+      mustChangePassword: true, // ACC-13: Moderator must change password on first login
     });
 
     // Password hashing is handled by the User schema pre-save hook.
@@ -247,10 +251,15 @@ export class AdminService {
     providerType: ProviderType,
     providerId: string,
     isActive: boolean,
+    adminId?: string,
+    adminEmail?: string,
   ): Promise<void> {
     if (!Types.ObjectId.isValid(providerId)) {
       throw new BadRequestException('Invalid provider ID');
     }
+
+    const action = isActive ? 'PROVIDER_REACTIVATE' : 'PROVIDER_DEACTIVATE';
+    const notificationType = isActive ? NotificationType.PROVIDER_REACTIVATED : NotificationType.PROVIDER_DEACTIVATED;
 
     await this.moderatorAssignmentModel
       .updateMany(
@@ -264,6 +273,34 @@ export class AdminService {
         },
       )
       .exec();
+
+    // ACC-15 / GEN-01: Notify affected parties (moderators of this provider)
+    const assignments = await this.moderatorAssignmentModel
+      .find({ providerType, providerId: new Types.ObjectId(providerId), isActive: true })
+      .exec();
+
+    for (const assignment of assignments) {
+      const moderator = await this.userModel.findById(assignment.userId).exec();
+      if (moderator) {
+        await this.notificationsService.notifyProviderDeactivated(
+          moderator._id.toString(),
+          providerType === ProviderType.AIRLINE ? 'airline' : 'hotel',
+          providerId, // Ideally fetch provider name
+        );
+      }
+    }
+
+    // GEN-07: Audit log
+    if (adminId && adminEmail) {
+      await this.auditLogService.logAction({
+        adminId,
+        adminEmail,
+        action,
+        targetId: providerId,
+        targetType: providerType,
+        details: { isActive },
+      });
+    }
 
     // Actual airline/hotel activation still requires
     // integration with the relevant provider modules.
@@ -361,13 +398,19 @@ export class AdminService {
 
   async getAllBookings(
     page = 1,
-    limit = 20,
+    limit = 10,
+    type?: 'flight' | 'hotel',
+    status?: string,
+    dateFrom?: string,
+    dateTo?: string,
   ): Promise<{ bookings: BookingSummary[]; total: number }> {
     const results = await Promise.all([
-      this.flightBookingProvider?.findAllForAdmin(page, limit) ??
-        { bookings: [], total: 0 },
-      this.hotelBookingProvider?.findAllForAdmin(page, limit) ??
-        { bookings: [], total: 0 },
+      (!type || type === 'flight')
+        ? this.flightBookingProvider?.findAllForAdmin(page, limit, status, dateFrom, dateTo) ?? { bookings: [], total: 0 }
+        : { bookings: [], total: 0 },
+      (!type || type === 'hotel')
+        ? this.hotelBookingProvider?.findAllForAdmin(page, limit, status, dateFrom, dateTo) ?? { bookings: [], total: 0 }
+        : { bookings: [], total: 0 },
     ]);
 
     const allBookings = [

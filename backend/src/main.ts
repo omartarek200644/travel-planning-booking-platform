@@ -4,6 +4,7 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { ValidationPipe } from './common/pipes/validation.pipe';
+import { SessionExpiryGuard } from './auth/guards/session-expiry.guard';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { rawBody: true });
@@ -30,6 +31,10 @@ async function bootstrap() {
       },
     }),
   );
+
+  // ACC-06: Global session expiry guard (30 minutes inactivity)
+  const sessionExpiryGuard = app.get(SessionExpiryGuard);
+  app.useGlobalGuards(sessionExpiryGuard);
 
   // Custom validation pipe for DTOs (optional, can be used per-controller)
   // app.useGlobalPipes(new ValidationPipe());

@@ -7,6 +7,9 @@ export type UserDocument = User & Document & {
   isLocked(): boolean;
   incrementFailedLogin(): Promise<void>;
   resetFailedLogin(): Promise<void>;
+  verifyRefreshToken(token: string): Promise<boolean>;
+  setRefreshToken(token: string): Promise<void>;
+  revokeRefreshToken(): Promise<void>;
 };
 
 export enum UserRole {
@@ -78,6 +81,26 @@ export class User {
 
   @Prop({ type: String, default: null })
   avatarUrl: string | null;
+
+  // ACC-01: Terms and privacy consent
+  @Prop({ required: true, default: false })
+  termsAccepted: boolean;
+
+  // ACC-09: Phone number
+  @Prop({ type: String, default: null })
+  phoneNumber: string | null;
+
+  // ACC-13: Moderator must change password on first login
+  @Prop({ default: false })
+  mustChangePassword: boolean;
+
+  // ACC-06: Refresh token revocation (store hash)
+  @Prop({ type: String, default: null })
+  refreshTokenHash: string | null;
+
+  // Session expiry tracking (30 min inactivity)
+  @Prop({ type: Date, default: null })
+  lastActivityAt: Date | null;
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);
@@ -150,5 +173,32 @@ UserSchema.methods.incrementFailedLogin = async function (this: UserDocument): P
 UserSchema.methods.resetFailedLogin = async function (this: UserDocument): Promise<void> {
   this.failedLoginAttempts = 0;
   this.lockedUntil = null;
+  await this.save();
+};
+
+// Instance method to set refresh token hash (ACC-06)
+UserSchema.methods.setRefreshToken = async function (
+  this: UserDocument,
+  token: string,
+): Promise<void> {
+  const salt = await bcrypt.genSalt(12);
+  this.refreshTokenHash = await bcrypt.hash(token, salt);
+  await this.save();
+};
+
+// Instance method to verify refresh token (ACC-06)
+UserSchema.methods.verifyRefreshToken = async function (
+  this: UserDocument,
+  token: string,
+): Promise<boolean> {
+  if (!this.refreshTokenHash) return false;
+  return bcrypt.compare(token, this.refreshTokenHash);
+};
+
+// Instance method to revoke refresh token (ACC-06)
+UserSchema.methods.revokeRefreshToken = async function (
+  this: UserDocument,
+): Promise<void> {
+  this.refreshTokenHash = null;
   await this.save();
 };

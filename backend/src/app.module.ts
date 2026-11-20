@@ -13,6 +13,7 @@ import { ReferenceDataModule } from './reference-data/reference-data.module';
 import { BookingsModule } from './bookings/bookings.module';
 import { FlightBookingsModule } from './flight-bookings/flight-bookings.module';
 import { BlogModule } from './blog/blog.module';
+import { NotificationsModule } from './notifications/notifications.module';
 
 @Module({
   imports: [
@@ -34,6 +35,7 @@ import { BlogModule } from './blog/blog.module';
     BookingsModule,
     FlightBookingsModule,
     BlogModule,
+    NotificationsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
