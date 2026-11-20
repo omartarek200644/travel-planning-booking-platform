@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import Stripe from 'stripe';
 import { FlightBooking } from '../flight-bookings/schemas/flight-booking.schema';
 import { makeBookingReference } from '../flight-bookings/booking-reference';
@@ -50,6 +50,39 @@ export class PaymentsService {
       { payment_intent: paymentIntentId, amount: amountCents },
       { idempotencyKey },
     );
+  }
+
+  // PAY-03: refund a cancelled booking, record the result, and notify the user once it succeeds.
+  // The filter stops a second update (for example, from the webhook) from notifying again.
+  async refundBooking(bookingId: Types.ObjectId, paymentIntentId: string, refundAmount: number): Promise<void> {
+    try {
+      const refund = await this.createRefund(
+        paymentIntentId,
+        Math.round(refundAmount * 100),
+        `refund-${bookingId.toString()}`,
+      );
+      const refundStatus =
+        refund.status === 'succeeded'
+          ? 'REFUNDED'
+          : refund.status === 'failed' || refund.status === 'canceled'
+            ? 'FAILED'
+            : 'PENDING';
+
+      const booking = await this.bookingModel
+        .findOneAndUpdate(
+          { _id: bookingId, refundStatus: { $ne: refundStatus } },
+          { $set: { refundId: refund.id, refundStatus } },
+          { new: true },
+        )
+        .exec();
+
+      if (booking && refundStatus === 'REFUNDED') {
+        await this.notifyRefund(booking);
+      }
+    } catch (err) {
+      this.logger.error(`Refund failed for booking ${bookingId.toString()}`, err as Error);
+      await this.bookingModel.updateOne({ _id: bookingId }, { $set: { refundStatus: 'FAILED' } });
+    }
   }
 
   async handleWebhook(rawBody: Buffer | undefined, signature: string) {
@@ -110,7 +143,6 @@ export class PaymentsService {
   }
 
   // PAY-03: Stripe reports the refund result. Update the booking's refund status.
-  // The user is notified only on the first change to REFUNDED, so repeated events don't send duplicates.
   private async syncRefund(refund: Stripe.Refund): Promise<void> {
     if (refund.status !== 'succeeded' && refund.status !== 'failed' && refund.status !== 'canceled') {
       return; // still pending, nothing to record yet
@@ -125,17 +157,26 @@ export class PaymentsService {
       )
       .exec();
 
-    if (!booking || refundStatus !== 'REFUNDED') {
-      return; // already recorded, or the refund failed (no notification yet)
+    if (booking && refundStatus === 'REFUNDED') {
+      await this.notifyRefund(booking);
     }
+  }
 
+  // Sends the "Refund processed" notification. A failure here must not break the refund.
+  private async notifyRefund(booking: {
+    _id: Types.ObjectId;
+    userId: Types.ObjectId;
+    reference?: string;
+    refundAmount?: number;
+    refundId?: string;
+  }): Promise<void> {
     try {
       await this.notifications.create({
         userId: booking.userId,
         type: NotificationType.REFUND_ISSUED,
         title: 'Refund processed',
         message: `A refund of ${booking.refundAmount} has been issued for booking ${booking.reference ?? booking._id.toString()}.`,
-        data: { bookingId: booking._id.toString(), refundId: refund.id, amount: booking.refundAmount },
+        data: { bookingId: booking._id.toString(), refundId: booking.refundId, amount: booking.refundAmount },
       });
     } catch (err) {
       this.logger.error(`Could not create refund notification for booking ${booking._id}`, err);
