@@ -6,7 +6,6 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import { firstValueFrom } from 'rxjs';
 import {
   ExchangeRate,
   ExchangeRateDocument,
@@ -45,17 +44,22 @@ export class ExchangeRateService {
 
       const apiKey = this.configService.get<string>('FXRATES_API_KEY');
 
-      const response = await firstValueFrom(
-        this.httpService.get(`${apiUrl}/latest`, {
-          params: {
-            base,
-            ...(apiKey ? { api_key: apiKey } : {}),
-          },
-          timeout: 10000,
-        }),
-      );
+     const params = new URLSearchParams({ base });
 
-      const data = response.data;
+if (apiKey) {
+  params.append('api_key', apiKey);
+}
+
+const response = await fetch(
+  `${apiUrl}/latest?${params.toString()}`,
+  { signal: AbortSignal.timeout(10000) },
+);
+
+if (!response.ok) {
+  throw new Error('Exchange-rate API request failed');
+}
+
+const data = await response.json();
 
       if (
         data?.success === false ||
