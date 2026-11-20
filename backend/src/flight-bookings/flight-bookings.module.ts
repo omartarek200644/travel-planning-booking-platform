@@ -1,15 +1,15 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
-import { Flight, FlightSchema } from '../flights/schemas/flight.schema';
 import { FlightBookingsController } from './flight-bookings.controller';
 import { FlightBookingsService } from './flight-bookings.service';
-import { SeatHold, SeatHoldSchema } from './schemas/seat-hold.schema';
+import { Flight, FlightSchema } from '../flights/schemas/flight.schema';
+import { FlightBooking, FlightBookingSchema } from './schemas/flight-booking.schema';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: Flight.name, schema: FlightSchema },
-      { name: SeatHold.name, schema: SeatHoldSchema },
+      { name: FlightBooking.name, schema: FlightBookingSchema },
     ]),
   ],
   controllers: [FlightBookingsController],
