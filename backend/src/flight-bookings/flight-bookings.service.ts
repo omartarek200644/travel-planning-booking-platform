@@ -16,6 +16,7 @@ import { priceBooking } from './booking-pricing';
 import { PaymentsService } from '../payments/payments.service';
 import { BOOKING_POLICIES } from '../bookings/config/policies';
 import { PolicyAcceptance, PolicyAcceptanceDocument } from '../bookings/schemas/policy-acceptance.schema';
+import { buildETicketPdf } from './eticket';
 
 const HOLD_MINUTES = 10;
 const EXPIRY_CHECK_MS = 60_000;
@@ -102,13 +103,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
 
   // PAY-01: start (or resume) payment for one of the user's pending bookings.
   async startPayment(userId: string, bookingId: string) {
-    if (!Types.ObjectId.isValid(bookingId)) {
-      throw new NotFoundException('Booking not found');
-    }
-    const booking = await this.bookings.findById(bookingId).exec();
-    if (!booking || booking.userId.toString() !== userId) {
-      throw new NotFoundException('Booking not found');
-    }
+    const booking = await this.findOwnedBooking(userId, bookingId);
     if (booking.status !== 'PENDING_PAYMENT' || booking.expiresAt <= new Date()) {
       throw new ConflictException('This booking is no longer awaiting payment');
     }
@@ -134,10 +129,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       Math.round(booking.totalPrice * 100),
       CURRENCY,
     );
-    await this.bookings.updateOne(
-      { _id: booking._id },
-      { $set: { paymentIntentId: intent.id } },
-    );
+    await this.bookings.updateOne({ _id: booking._id }, { $set: { paymentIntentId: intent.id } });
 
     return {
       bookingId,
@@ -146,6 +138,42 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       amount: intent.amount,
       currency: intent.currency,
     };
+  }
+
+  // FLT-23: confirmation details, only for the booking owner.
+  async getConfirmation(userId: string, bookingId: string) {
+    const booking = await this.findOwnedBooking(userId, bookingId);
+    this.assertConfirmed(booking.status);
+    return {
+      reference: booking.reference,
+      status: booking.status,
+      confirmedAt: booking.confirmedAt,
+      flightId: booking.flightId,
+      cabinClass: booking.cabinClass,
+      seats: booking.seats,
+      passengers: booking.passengers,
+      baggageFee: booking.baggageFee,
+      totalPrice: booking.totalPrice,
+    };
+  }
+
+  // FLT-23: downloadable e-ticket PDF for a confirmed booking.
+  async getETicket(userId: string, bookingId: string): Promise<Buffer> {
+    const booking = await this.findOwnedBooking(userId, bookingId);
+    this.assertConfirmed(booking.status);
+
+    const flight = await this.flights.findById(booking.flightId).lean();
+    return buildETicketPdf({
+      reference: booking.reference ?? '',
+      flightNumber: flight?.flightNumber ?? 'Unknown',
+      cabinClass: booking.cabinClass,
+      seats: booking.seats,
+      totalPrice: booking.totalPrice,
+      passengers: booking.passengers.map((p) => ({
+        fullName: p.fullName,
+        passportNumber: p.passportNumber,
+      })),
+    });
   }
 
   // PAY-02: every required flight policy must be accepted for this booking and user.
@@ -163,6 +191,23 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       throw new ForbiddenException(
         `Accept the booking policies before paying. Missing: ${missing.join(', ')}`,
       );
+    }
+  }
+
+  private async findOwnedBooking(userId: string, bookingId: string) {
+    if (!Types.ObjectId.isValid(bookingId)) {
+      throw new NotFoundException('Booking not found');
+    }
+    const booking = await this.bookings.findById(bookingId).exec();
+    if (!booking || booking.userId.toString() !== userId) {
+      throw new NotFoundException('Booking not found');
+    }
+    return booking;
+  }
+
+  private assertConfirmed(status: string): void {
+    if (status !== 'CONFIRMED' && status !== 'COMPLETED') {
+      throw new ConflictException('This booking is not confirmed');
     }
   }
 
