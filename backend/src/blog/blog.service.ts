@@ -5,13 +5,16 @@ import {
   ForbiddenException,
   BadRequestException,
 } from '@nestjs/common';
+
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+
 import {
   Post,
   PostDocument,
   PostStatus,
 } from './schemas/post.schema';
+
 import {
   Comment,
   CommentDocument,
@@ -33,20 +36,30 @@ export class BlogService {
     }
   }
 
+  // CREATE POST
   async createPost(
     userId: string,
-    data: { title: string; content: string; status?: PostStatus; tags?: string[] },
+    data: {
+      title: string;
+      content: string;
+      status?: PostStatus;
+      tags?: string[];
+    },
   ) {
     this.validateObjectId(userId);
 
     const tags = data.tags ?? [];
 
     if (tags.length > 5) {
-      throw new BadRequestException('A post can have at most 5 tags');
+      throw new BadRequestException(
+        'A post can have at most 5 tags',
+      );
     }
 
     if (tags.some((tag) => tag.length > 30)) {
-      throw new BadRequestException('Each tag must be at most 30 characters');
+      throw new BadRequestException(
+        'Each tag must be at most 30 characters',
+      );
     }
 
     return this.postModel.create({
@@ -56,33 +69,35 @@ export class BlogService {
     });
   }
 
+  // GET ALL PUBLISHED POSTS
   async getPublishedPosts() {
     return this.postModel
       .find({ status: PostStatus.PUBLISHED })
       .populate('author', 'firstName lastName avatarUrl')
       .sort({ createdAt: -1 })
       .exec();
-    
-async getPost(postId: string) {
-  this.validateObjectId(postId);
-
-  const post = await this.postModel
-    .findOne({
-      _id: postId,
-      status: PostStatus.PUBLISHED,
-    })
-    .populate('author', 'firstName lastName avatarUrl')
-    .exec();
-
-  if (!post) {
-    throw new NotFoundException('Post not found');
   }
 
-  return post;
-}
+  // GET ONE PUBLISHED POST
+  async getPost(postId: string) {
+    this.validateObjectId(postId);
 
+    const post = await this.postModel
+      .findOne({
+        _id: postId,
+        status: PostStatus.PUBLISHED,
+      })
+      .populate('author', 'firstName lastName avatarUrl')
+      .exec();
+
+    if (!post) {
+      throw new NotFoundException('Post not found');
+    }
+
+    return post;
   }
 
+  // GET MY POSTS
   async getMyPosts(userId: string) {
     this.validateObjectId(userId);
 
@@ -92,10 +107,16 @@ async getPost(postId: string) {
       .exec();
   }
 
+  // UPDATE POST
   async updatePost(
     postId: string,
     userId: string,
-    data: Partial<{ title: string; content: string; status: PostStatus; tags: string[] }>,
+    data: Partial<{
+      title: string;
+      content: string;
+      status: PostStatus;
+      tags: string[];
+    }>,
   ) {
     this.validateObjectId(postId);
     this.validateObjectId(userId);
@@ -107,19 +128,26 @@ async getPost(postId: string) {
     }
 
     if (post.author.toString() !== userId) {
-      throw new ForbiddenException('You can only edit your own posts');
+      throw new ForbiddenException(
+        'You can only edit your own posts',
+      );
     }
 
     if (data.tags) {
-      if (data.tags.length > 5 || data.tags.some((tag) => tag.length > 30)) {
+      if (
+        data.tags.length > 5 ||
+        data.tags.some((tag) => tag.length > 30)
+      ) {
         throw new BadRequestException('Invalid tags');
       }
     }
 
     Object.assign(post, data);
+
     return post.save();
   }
 
+  // DELETE POST
   async deletePost(postId: string, userId: string) {
     this.validateObjectId(postId);
     this.validateObjectId(userId);
@@ -131,7 +159,9 @@ async getPost(postId: string) {
     }
 
     if (post.author.toString() !== userId) {
-      throw new ForbiddenException('You can only delete your own posts');
+      throw new ForbiddenException(
+        'You can only delete your own posts',
+      );
     }
 
     await this.commentModel.deleteMany({ post: post._id });
@@ -140,6 +170,7 @@ async getPost(postId: string) {
     return { message: 'Post deleted successfully' };
   }
 
+  // LIKE / UNLIKE POST
   async toggleLike(postId: string, userId: string) {
     this.validateObjectId(postId);
     this.validateObjectId(userId);
@@ -169,8 +200,8 @@ async getPost(postId: string) {
       likesCount: post.likes.length,
     };
   }
-  
-  
+
+  // CREATE COMMENT
   async createComment(
     postId: string,
     userId: string,
@@ -191,7 +222,9 @@ async getPost(postId: string) {
     });
 
     if (!post) {
-      throw new NotFoundException('Published post not found');
+      throw new NotFoundException(
+        'Published post not found',
+      );
     }
 
     return this.commentModel.create({
@@ -201,6 +234,7 @@ async getPost(postId: string) {
     });
   }
 
+  // GET POST COMMENTS
   async getComments(postId: string) {
     this.validateObjectId(postId);
 
@@ -211,6 +245,7 @@ async getPost(postId: string) {
       .exec();
   }
 
+  // UPDATE COMMENT
   async updateComment(
     commentId: string,
     userId: string,
@@ -220,7 +255,9 @@ async getPost(postId: string) {
     this.validateObjectId(userId);
 
     if (!content?.trim() || content.trim().length > 500) {
-      throw new BadRequestException('Invalid comment content');
+      throw new BadRequestException(
+        'Invalid comment content',
+      );
     }
 
     const comment = await this.commentModel.findById(commentId);
@@ -236,10 +273,15 @@ async getPost(postId: string) {
     }
 
     comment.content = content.trim();
+
     return comment.save();
   }
 
-  async deleteComment(commentId: string, userId: string) {
+  // DELETE COMMENT
+  async deleteComment(
+    commentId: string,
+    userId: string,
+  ) {
     this.validateObjectId(commentId);
     this.validateObjectId(userId);
 
@@ -257,8 +299,8 @@ async getPost(postId: string) {
 
     await comment.deleteOne();
 
-    return { message: 'Comment deleted successfully' };
+    return {
+      message: 'Comment deleted successfully',
+    };
   }
-
 }
-
