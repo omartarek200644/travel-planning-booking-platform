@@ -38,10 +38,10 @@ export class ExchangeRateService {
     }
 
     try {
-      const apiUrl =
-        this.configService.get<string>('FXRATES_API_URL') ||
-        'https://api.fxratesapi.com';
-
+      const apiUrl = (
+  this.configService.get<string>('FXRATES_API_URL') ||
+  'https://api.fxratesapi.com'
+).replace(/\/+$/, '');
       const apiKey = this.configService.get<string>('FXRATES_API_KEY');
 
      const params = new URLSearchParams({ base });
@@ -63,7 +63,8 @@ const data = await response.json();
 
       if (
         data?.success === false ||
-        data?.base?.toUpperCase() !== base ||
+        typeof data?.base !== 'string' ||
+data.base.toUpperCase() !== base
         !data?.rates ||
         typeof data.rates !== 'object'
       ) {
