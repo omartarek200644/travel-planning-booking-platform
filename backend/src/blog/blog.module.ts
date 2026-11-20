@@ -7,8 +7,9 @@ import { BlogService } from './blog.service';
 
 import { Post, PostSchema } from './schemas/post.schema';
 import { Comment, CommentSchema } from './schemas/comment.schema';
-
 import { User, UserSchema } from '../users/schemas/user.schema';
+
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { User, UserSchema } from '../users/schemas/user.schema';
       { name: Comment.name, schema: CommentSchema },
       { name: User.name, schema: UserSchema },
     ]),
+    NotificationsModule,
   ],
   controllers: [BlogController],
   providers: [BlogService],
