@@ -27,6 +27,7 @@ import { User, UserDocument } from '../users/schemas/user.schema';
 
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/schemas/notification.schema';
+import { ItinerariesService } from '../itineraries/itineraries.service';
 
 @Injectable()
 export class BlogService {
@@ -41,6 +42,8 @@ export class BlogService {
     private readonly userModel: Model<UserDocument>,
 
     private readonly notificationsService: NotificationsService,
+
+    private readonly itinerariesService: ItinerariesService,
   ) {}
 
   private validateObjectId(id: string): void {
@@ -64,7 +67,36 @@ export class BlogService {
     return normalized;
   }
 
-  // CREATE POST - BLG-01, BLG-08
+  // Validate itinerary ownership and visibility - BLG-13
+  private async validatePublicItinerary(
+    itineraryId: string,
+    authorId: string,
+  ) {
+    this.validateObjectId(itineraryId);
+
+    const authorItineraries =
+      await this.itinerariesService.findMine(authorId);
+
+    const itinerary = authorItineraries.find(
+      (item: any) => item._id.toString() === itineraryId,
+    );
+
+    if (!itinerary) {
+      throw new NotFoundException(
+        'Itinerary not found or does not belong to the post author',
+      );
+    }
+
+    if (!itinerary.isPublic) {
+      throw new ForbiddenException(
+        'Only public itineraries can be attached to a blog post',
+      );
+    }
+
+    return itinerary;
+  }
+
+  // CREATE POST - BLG-01, BLG-08, BLG-13
   async createPost(
     userId: string,
     data: {
@@ -72,6 +104,7 @@ export class BlogService {
       content: string;
       status?: PostStatus;
       tags?: string[];
+      itineraryId?: string | null;
     },
   ) {
     this.validateObjectId(userId);
@@ -91,11 +124,19 @@ export class BlogService {
 
     const tags = this.normalizeTags(data.tags);
 
+    let itineraryId: Types.ObjectId | null = null;
+
+    if (data.itineraryId) {
+      await this.validatePublicItinerary(data.itineraryId, userId);
+      itineraryId = new Types.ObjectId(data.itineraryId);
+    }
+
     return this.postModel.create({
       ...data,
       title: data.title.trim(),
       content: data.content.trim(),
       tags,
+      itineraryId,
       author: new Types.ObjectId(userId),
     });
   }
@@ -217,6 +258,7 @@ export class BlogService {
         status: PostStatus.PUBLISHED,
       })
       .populate('author', 'firstName lastName avatarUrl')
+      .populate('itineraryId')
       .exec();
 
     if (!post) {
@@ -258,7 +300,7 @@ export class BlogService {
     );
   }
 
-  // GET PUBLIC AUTHOR PROFILE - BLG-12 (PARTIAL)
+  // GET PUBLIC AUTHOR PROFILE - BLG-12
   async getAuthorProfile(authorId: string) {
     this.validateObjectId(authorId);
 
@@ -271,21 +313,30 @@ export class BlogService {
       throw new NotFoundException('Author not found');
     }
 
-    const posts = await this.postModel
-      .find({
-        author: new Types.ObjectId(authorId),
-        status: PostStatus.PUBLISHED,
-      })
-      .sort({ createdAt: -1 })
-      .exec();
+    const [posts, allAuthorItineraries] = await Promise.all([
+      this.postModel
+        .find({
+          author: new Types.ObjectId(authorId),
+          status: PostStatus.PUBLISHED,
+        })
+        .sort({ createdAt: -1 })
+        .exec(),
+
+      this.itinerariesService.findMine(authorId),
+    ]);
+
+    const publicItineraries = allAuthorItineraries.filter(
+      (itinerary: any) => itinerary.isPublic === true,
+    );
 
     return {
       author,
       posts,
+      itineraries: publicItineraries,
     };
   }
 
-  // UPDATE POST - BLG-04, BLG-08
+  // UPDATE POST - BLG-04, BLG-08, BLG-13
   async updatePost(
     postId: string,
     userId: string,
@@ -294,6 +345,7 @@ export class BlogService {
       content: string;
       status: PostStatus;
       tags: string[];
+      itineraryId: string | null;
     }>,
   ) {
     this.validateObjectId(postId);
@@ -327,6 +379,17 @@ export class BlogService {
 
     if (data.tags !== undefined) {
       data.tags = this.normalizeTags(data.tags);
+    }
+
+    if (data.itineraryId !== undefined) {
+      if (data.itineraryId === null || data.itineraryId === '') {
+        post.itineraryId = null;
+      } else {
+        await this.validatePublicItinerary(data.itineraryId, userId);
+        post.itineraryId = new Types.ObjectId(data.itineraryId);
+      }
+
+      delete data.itineraryId;
     }
 
     if (
@@ -390,8 +453,6 @@ export class BlogService {
 
     const userObjectId = new Types.ObjectId(userId);
 
-    // Atomic update prevents two simultaneous requests
-    // from accidentally adding the same user's like twice.
     const post = await this.postModel.findOneAndUpdate(
       {
         _id: postId,
