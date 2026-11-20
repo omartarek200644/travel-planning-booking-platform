@@ -1,3 +1,8 @@
+import { HttpModule } from '@nestjs/axios';
+import {
+  ExchangeRate,
+  ExchangeRateSchema,
+} from './schemas/exchange-rate.schema';
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ReferenceDataModule } from '../reference-data/reference-data.module';
@@ -7,8 +12,12 @@ import { ItinerariesService } from './itineraries.service';
 
 @Module({
   imports: [
-    MongooseModule.forFeature([{ name: Itinerary.name, schema: ItinerarySchema }]),
+    MongooseModule.forFeature([
+  { name: Itinerary.name, schema: ItinerarySchema },
+  { name: ExchangeRate.name, schema: ExchangeRateSchema },
+]),
     ReferenceDataModule,
+  HttpModule,
   ],
   controllers: [ItinerariesController],
   providers: [ItinerariesService],
