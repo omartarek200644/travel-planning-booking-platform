@@ -11,6 +11,10 @@ import {
   UploadedFile,
   BadRequestException,
 } from '@nestjs/common';
+import {
+  CreateTransportCostDto,
+  UpdateTransportCostDto,
+} from './dto/transport-cost.dto';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -216,5 +220,44 @@ getBudgetSummary(
 ) {
   return this.itineraries.getBudgetSummary(id, userId);
 }
-
+@Post(':id/transport-costs')
+@UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
+addTransportCost(
+  @Param('id') id: string,
+  @CurrentUser('userId') userId: string,
+  @Body() dto: CreateTransportCostDto,
+) {
+  return this.itineraries.addTransportCost(id, userId, dto);
+}
+@Patch(':id/transport-costs/:transportCostId')
+@UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
+updateTransportCost(
+  @Param('id') id: string,
+  @Param('transportCostId') transportCostId: string,
+  @CurrentUser('userId') userId: string,
+  @Body() dto: UpdateTransportCostDto,
+) {
+  return this.itineraries.updateTransportCost(
+    id,
+    transportCostId,
+    userId,
+    dto,
+  );
+}
+@Delete(':id/transport-costs/:transportCostId')
+@UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
+deleteTransportCost(
+  @Param('id') id: string,
+  @Param('transportCostId') transportCostId: string,
+  @CurrentUser('userId') userId: string,
+) {
+  return this.itineraries.deleteTransportCost(
+    id,
+    transportCostId,
+    userId,
+  );
+}
 }
