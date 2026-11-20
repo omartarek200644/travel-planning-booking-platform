@@ -28,6 +28,8 @@ import { FlightBookingsModule } from './flight-bookings/flight-bookings.module';
     AdminModule,
     AuthModule,
     HotelsModule,
+    BookingsModule,
+    FlightBookingsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

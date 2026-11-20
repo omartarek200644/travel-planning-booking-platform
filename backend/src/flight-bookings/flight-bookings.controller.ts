@@ -9,6 +9,11 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 export class FlightBookingsController {
   constructor(private readonly service: FlightBookingsService) {}
 
+  @Post('summary')
+  summary(@Body() dto: CreateHoldDto) {
+    return this.service.summary(dto);
+  }
+
   @Post('hold')
   hold(@CurrentUser('sub') userId: string, @Body() dto: CreateHoldDto) {
     return this.service.createHold(userId, dto);
