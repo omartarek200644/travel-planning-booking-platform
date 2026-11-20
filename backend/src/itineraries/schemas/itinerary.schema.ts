@@ -16,6 +16,9 @@ export class Activity {
 
   @Prop({ type: Number, min: 0 })
   cost?: number;
+
+@Prop({ type: [String], default: [] })
+images: string[];
 }
 
 export const ActivitySchema = SchemaFactory.createForClass(Activity);
