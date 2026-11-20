@@ -59,6 +59,12 @@ export class FlightBooking {
 
   @Prop({ type: String, index: true, sparse: true })
   paymentIntentId?: string;
+
+  @Prop({ type: String, unique: true, sparse: true })
+  reference?: string;
+
+  @Prop({ type: Date })
+  confirmedAt?: Date;
 }
 
 export const FlightBookingSchema = SchemaFactory.createForClass(FlightBooking);

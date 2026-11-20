@@ -1,4 +1,5 @@
-import { Body, Controller, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
 import { FlightBookingsService } from './flight-bookings.service';
 import { CreateHoldDto } from './dto/create-hold.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -22,5 +23,24 @@ export class FlightBookingsController {
   @Post(':id/pay')
   pay(@CurrentUser('sub') userId: string, @Param('id') id: string) {
     return this.service.startPayment(userId, id);
+  }
+
+  @Get(':id')
+  confirmation(@CurrentUser('sub') userId: string, @Param('id') id: string) {
+    return this.service.getConfirmation(userId, id);
+  }
+
+  @Get(':id/eticket')
+  async eticket(
+    @CurrentUser('sub') userId: string,
+    @Param('id') id: string,
+    @Res() res: Response,
+  ) {
+    const pdf = await this.service.getETicket(userId, id);
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="eticket-${id}.pdf"`,
+    });
+    res.end(pdf);
   }
 }
