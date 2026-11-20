@@ -290,33 +290,13 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     return quote;
   }
 
-  // PAY-03: ask Stripe for the refund and record its status on the booking.
-  // If Stripe fails, the booking stays cancelled and the refund is marked FAILED.
+  // PAY-03: hand the refund to PaymentsService, which records the status and notifies the user.
   private async issueRefund(
     bookingId: Types.ObjectId,
     paymentIntentId: string,
     refundAmount: number,
   ): Promise<void> {
-    try {
-      const refund = await this.payments.createRefund(
-        paymentIntentId,
-        Math.round(refundAmount * 100),
-        `refund-${bookingId.toString()}`,
-      );
-      const refundStatus =
-        refund.status === 'succeeded'
-          ? 'REFUNDED'
-          : refund.status === 'failed' || refund.status === 'canceled'
-            ? 'FAILED'
-            : 'PENDING';
-      await this.bookings.updateOne(
-        { _id: bookingId },
-        { $set: { refundId: refund.id, refundStatus } },
-      );
-    } catch (err) {
-      this.logger.error(`Refund failed for booking ${bookingId.toString()}`, err as Error);
-      await this.bookings.updateOne({ _id: bookingId }, { $set: { refundStatus: 'FAILED' } });
-    }
+    await this.payments.refundBooking(bookingId, paymentIntentId, refundAmount);
   }
 
   // PAY-02: every required flight policy must be accepted for this booking and user.
