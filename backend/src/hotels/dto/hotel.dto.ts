@@ -12,6 +12,7 @@ import {
   IsOptional,
   IsString,
   Matches,
+  Max,
   Min,
   MinLength,
   ValidateNested,
@@ -200,4 +201,19 @@ export class CreateHotelBookingDto {
   @IsInt()
   @Min(1)
   guests: number;
+}
+
+// HTL-23: Create hotel review
+export class CreateHotelReviewDto {
+  @IsMongoId()
+  bookingId: string;
+
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  rating: number;
+
+  @IsString()
+  @MinLength(1)
+  comment: string;
 }
