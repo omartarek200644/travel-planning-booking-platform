@@ -112,6 +112,8 @@ export class Itinerary {
 
   @Prop({ type: Boolean, default: false, index: true })
   isPublic: boolean;
+@Prop({ type: Types.ObjectId, ref: 'Itinerary', default: null })
+clonedFrom: Types.ObjectId;
 
   @Prop({ type: [ItineraryDaySchema], default: [] })
   days: ItineraryDay[];
