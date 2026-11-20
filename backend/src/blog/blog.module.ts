@@ -10,6 +10,7 @@ import { Comment, CommentSchema } from './schemas/comment.schema';
 import { User, UserSchema } from '../users/schemas/user.schema';
 
 import { NotificationsModule } from '../notifications/notifications.module';
+import { ItinerariesModule } from '../itineraries/itineraries.module';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
       { name: User.name, schema: UserSchema },
     ]),
     NotificationsModule,
+    ItinerariesModule,
   ],
   controllers: [BlogController],
   providers: [BlogService],
