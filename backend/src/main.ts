@@ -1,13 +1,25 @@
+
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe as NestValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
+import { NestExpressApplication } from '@nestjs/platform-express';
+import { join } from 'path';
+
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { ValidationPipe } from './common/pipes/validation.pipe';
 import { SessionExpiryGuard } from './auth/guards/session-expiry.guard';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { rawBody: true });
+  const app = await NestFactory.create<NestExpressApplication>(
+    AppModule,
+    { rawBody: true },
+  );
+
+  // Serve uploaded blog images
+  app.useStaticAssets(join(process.cwd(), 'uploads'), {
+    prefix: '/uploads/',
+  });
 
   // Global prefix
   app.setGlobalPrefix('api');
@@ -15,12 +27,12 @@ async function bootstrap() {
   // CORS for frontend integration
   app.enableCors({
     origin: process.env.FRONTEND_URL ?? 'http://localhost:3001',
-    credentials: true, // Required for httpOnly cookies
+    credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'Cookie'],
   });
 
-  // Global validation pipe (class-validator + class-transformer)
+  // Global validation pipe
   app.useGlobalPipes(
     new NestValidationPipe({
       whitelist: true,
@@ -32,14 +44,14 @@ async function bootstrap() {
     }),
   );
 
-  // ACC-06: Global session expiry guard (30 minutes inactivity)
+  // Session expiry guard
   const sessionExpiryGuard = app.get(SessionExpiryGuard);
   app.useGlobalGuards(sessionExpiryGuard);
 
-  // Custom validation pipe for DTOs (optional, can be used per-controller)
+  // Custom validation pipe
   // app.useGlobalPipes(new ValidationPipe());
 
-  // Global exception filter for consistent error responses
+  // Global exception filter
   app.useGlobalFilters(new HttpExceptionFilter());
 
   // Swagger/OpenAPI documentation
@@ -80,7 +92,9 @@ async function bootstrap() {
 
   const port = process.env.PORT ?? 3000;
   await app.listen(port);
+
   console.log(`🚀 Application running on: http://localhost:${port}`);
   console.log(`📚 Swagger docs available at: http://localhost:${port}/api/docs`);
 }
+
 void bootstrap();

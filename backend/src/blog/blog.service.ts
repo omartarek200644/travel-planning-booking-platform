@@ -9,6 +9,9 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
+import { unlink } from 'fs/promises';
+import { join, basename } from 'path';
+
 import {
   Post,
   PostDocument,
@@ -19,6 +22,7 @@ import {
   Comment,
   CommentDocument,
 } from './schemas/comment.schema';
+
 import { User, UserDocument } from '../users/schemas/user.schema';
 
 @Injectable()
@@ -29,6 +33,7 @@ export class BlogService {
 
     @InjectModel(Comment.name)
     private readonly commentModel: Model<CommentDocument>,
+
     @InjectModel(User.name)
     private readonly userModel: Model<UserDocument>,
   ) {}
@@ -80,41 +85,42 @@ export class BlogService {
       .sort({ createdAt: -1 })
       .exec();
   }
+
   // SEARCH POSTS BY TITLE, TAGS, OR AUTHOR
-async searchPosts(searchTerm: string) {
-  if (!searchTerm?.trim()) {
-    throw new BadRequestException('Search term is required');
+  async searchPosts(searchTerm: string) {
+    if (!searchTerm?.trim()) {
+      throw new BadRequestException('Search term is required');
+    }
+
+    const term = searchTerm.trim();
+    const escapedTerm = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(escapedTerm, 'i');
+
+    const authors = await this.userModel
+      .find({
+        $or: [
+          { firstName: regex },
+          { lastName: regex },
+        ],
+      })
+      .select('_id')
+      .exec();
+
+    const authorIds = authors.map((author) => author._id);
+
+    return this.postModel
+      .find({
+        status: PostStatus.PUBLISHED,
+        $or: [
+          { title: regex },
+          { tags: regex },
+          { author: { $in: authorIds } },
+        ],
+      })
+      .populate('author', 'firstName lastName avatarUrl')
+      .sort({ createdAt: -1 })
+      .exec();
   }
-
-  const term = searchTerm.trim();
-  const escapedTerm = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const regex = new RegExp(escapedTerm, 'i');
-
-  const authors = await this.userModel
-    .find({
-      $or: [
-        { firstName: regex },
-        { lastName: regex },
-      ],
-    })
-    .select('_id')
-    .exec();
-
-  const authorIds = authors.map((author) => author._id);
-
-  return this.postModel
-    .find({
-      status: PostStatus.PUBLISHED,
-      $or: [
-        { title: regex },
-        { tags: regex },
-        { author: { $in: authorIds } },
-      ],
-    })
-    .populate('author', 'firstName lastName avatarUrl')
-    .sort({ createdAt: -1 })
-    .exec();
-}
 
   // GET ONE PUBLISHED POST
   async getPost(postId: string) {
@@ -144,32 +150,33 @@ async searchPosts(searchTerm: string) {
       .sort({ createdAt: -1 })
       .exec();
   }
+
   // GET PUBLIC AUTHOR PROFILE
-async getAuthorProfile(authorId: string) {
-  this.validateObjectId(authorId);
+  async getAuthorProfile(authorId: string) {
+    this.validateObjectId(authorId);
 
-  const author = await this.userModel
-    .findById(authorId)
-    .select('firstName lastName avatarUrl')
-    .exec();
+    const author = await this.userModel
+      .findById(authorId)
+      .select('firstName lastName avatarUrl')
+      .exec();
 
-  if (!author) {
-    throw new NotFoundException('Author not found');
+    if (!author) {
+      throw new NotFoundException('Author not found');
+    }
+
+    const posts = await this.postModel
+      .find({
+        author: new Types.ObjectId(authorId),
+        status: PostStatus.PUBLISHED,
+      })
+      .sort({ createdAt: -1 })
+      .exec();
+
+    return {
+      author,
+      posts,
+    };
   }
-
-  const posts = await this.postModel
-    .find({
-      author: new Types.ObjectId(authorId),
-      status: PostStatus.PUBLISHED,
-    })
-    .sort({ createdAt: -1 })
-    .exec();
-
-  return {
-    author,
-    posts,
-  };
-}
 
   // UPDATE POST
   async updatePost(
@@ -319,9 +326,7 @@ async getAuthorProfile(authorId: string) {
     this.validateObjectId(userId);
 
     if (!content?.trim() || content.trim().length > 500) {
-      throw new BadRequestException(
-        'Invalid comment content',
-      );
+      throw new BadRequestException('Invalid comment content');
     }
 
     const comment = await this.commentModel.findById(commentId);
@@ -366,5 +371,122 @@ async getAuthorProfile(authorId: string) {
     return {
       message: 'Comment deleted successfully',
     };
+  }
+
+  // UPLOAD IMAGES TO A POST
+  async uploadPostImages(
+    postId: string,
+    userId: string,
+    files: Express.Multer.File[],
+  ) {
+    const cleanupFiles = async () => {
+      await Promise.all(
+        (files ?? []).map((file) =>
+          unlink(file.path).catch(() => undefined),
+        ),
+      );
+    };
+
+    try {
+      this.validateObjectId(postId);
+      this.validateObjectId(userId);
+
+      if (!files || files.length === 0) {
+        throw new BadRequestException('No images uploaded');
+      }
+
+      const post = await this.postModel.findById(postId);
+
+      if (!post) {
+        throw new NotFoundException('Post not found');
+      }
+
+      if (post.author.toString() !== userId) {
+        throw new ForbiddenException(
+          'You can only upload images to your own posts',
+        );
+      }
+
+      const currentImages = post.images ?? [];
+
+      if (currentImages.length + files.length > 5) {
+        throw new BadRequestException(
+          'A post can have at most 5 images',
+        );
+      }
+
+      const imageUrls = files.map(
+        (file) => `/uploads/blog/${basename(file.filename)}`,
+      );
+
+      post.images = [...currentImages, ...imageUrls];
+
+      return await post.save();
+    } catch (error) {
+      await cleanupFiles();
+      throw error;
+    }
+  }
+
+  // REMOVE IMAGE FROM A POST
+  async removePostImage(
+    postId: string,
+    userId: string,
+    imageUrl: string,
+  ) {
+    this.validateObjectId(postId);
+    this.validateObjectId(userId);
+
+    if (!imageUrl?.trim()) {
+      throw new BadRequestException('Image URL is required');
+    }
+
+    const imageName = basename(imageUrl);
+    const expectedUrl = `/uploads/blog/${imageName}`;
+
+    if (
+      imageUrl !== expectedUrl ||
+      !/\.(jpg|jpeg|png)$/i.test(imageName)
+    ) {
+      throw new BadRequestException('Invalid image URL');
+    }
+
+    const post = await this.postModel.findById(postId);
+
+    if (!post) {
+      throw new NotFoundException('Post not found');
+    }
+
+    if (post.author.toString() !== userId) {
+      throw new ForbiddenException(
+        'You can only remove images from your own posts',
+      );
+    }
+
+    const imageIndex = (post.images ?? []).indexOf(expectedUrl);
+
+    if (imageIndex === -1) {
+      throw new NotFoundException('Image not found in this post');
+    }
+
+    // Update the database first
+    post.images.splice(imageIndex, 1);
+    await post.save();
+
+    // Then remove the physical file
+    const imagePath = join(
+      process.cwd(),
+      'uploads',
+      'blog',
+      imageName,
+    );
+
+    await unlink(imagePath).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') {
+        throw error;
+      }
+    });
+
+    return post;
   }
 }
