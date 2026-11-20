@@ -1,3 +1,5 @@
+import { AirportsModule } from '../airports/airports.module';
+import { FlightsModule } from '../flights/flights.module';
 import { ExchangeRateService } from './exchange-rate.service';
 import {
   ExchangeRate,
@@ -17,8 +19,8 @@ import { ItinerariesService } from './itineraries.service';
   { name: ExchangeRate.name, schema: ExchangeRateSchema },
 ]),
     ReferenceDataModule,
- 
-  ],
+AirportsModule,
+  FlightsModule,
   controllers: [ItinerariesController],
   providers: [ItinerariesService, ExchangeRateService],
   exports: [ItinerariesService],
