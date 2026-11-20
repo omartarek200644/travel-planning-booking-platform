@@ -17,7 +17,6 @@ import { ItinerariesService } from './itineraries.service';
   { name: ExchangeRate.name, schema: ExchangeRateSchema },
 ]),
     ReferenceDataModule,
-  HttpModule,
   ],
   controllers: [ItinerariesController],
   providers: [ItinerariesService, ExchangeRateService],
