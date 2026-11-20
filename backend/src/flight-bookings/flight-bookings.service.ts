@@ -277,38 +277,6 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  // FLT-06 + PAY-03: the airline cancels a flight. Every confirmed booking gets a 100% refund.
-  async cancelFlightBookings(flightId: string): Promise<number> {
-    const id = new Types.ObjectId(flightId);
-    const confirmed = await this.bookings.find({ flightId: id, status: 'CONFIRMED' }).exec();
-
-    let cancelledCount = 0;
-    for (const booking of confirmed) {
-      const update: Record<string, unknown> = {
-        status: 'CANCELLED',
-        cancelledAt: new Date(),
-        refundPercent: 100,
-        refundAmount: booking.totalPrice,
-      };
-      if (booking.paymentIntentId) {
-        update.refundStatus = 'PENDING';
-      }
-
-      // Atomic: skip any booking another request has already changed.
-      const cancelled = await this.bookings
-        .findOneAndUpdate({ _id: booking._id, status: 'CONFIRMED' }, { $set: update }, { new: true })
-        .exec();
-      if (!cancelled) continue;
-
-      if (booking.paymentIntentId) {
-        await this.issueRefund(booking._id, booking.paymentIntentId, booking.totalPrice);
-      }
-      await this.notifyCancelled(cancelled);
-      cancelledCount++;
-    }
-    return cancelledCount;
-  }
-
   // GEN-11: a confirmed booking becomes Completed once its flight has departed.
   async completeFinishedBookings(): Promise<number> {
     assertTransition('CONFIRMED', 'COMPLETED');
