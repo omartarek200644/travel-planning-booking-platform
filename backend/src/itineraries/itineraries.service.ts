@@ -48,12 +48,25 @@ export class ItinerariesService {
   }
 
   async findOne(id: string, userId?: string) {
-    if (!isValidObjectId(id)) throw new NotFoundException('Itinerary not found');
-    const itinerary = await this.model.findById(id).lean();
-    if (!itinerary) throw new NotFoundException('Itinerary not found');
-    if (!itinerary.isPublic && (!userId || itinerary.ownerId.toString() !== userId)) throw new ForbiddenException('You cannot access this private itinerary');
-    return itinerary;
+  if (!isValidObjectId(id)) {
+    throw new NotFoundException('Itinerary not found');
   }
+
+  const itinerary = await this.model.findById(id).lean();
+
+  if (!itinerary) {
+    throw new NotFoundException('Itinerary not found');
+  }
+
+  if (!itinerary.isPublic && (!userId || itinerary.ownerId.toString() !== userId)) {
+    throw new ForbiddenException('You cannot access this private itinerary');
+  }
+
+  return {
+    ...itinerary,
+    cityGroups: this.groupDaysByCity(itinerary.days),
+  };
+}
 
   async update(id: string, userId: string, dto: UpdateItineraryDto) {
     const itinerary = await this.findOwnedDocument(id, userId);
@@ -125,4 +138,25 @@ export class ItinerariesService {
     if (!deleted) throw new NotFoundException('Itinerary not found');
     return { message: 'Itinerary deleted successfully' };
   }
+private groupDaysByCity(days: any[]) {
+  const groups: { city: string; dayCount: number; days: any[] }[] = [];
+
+  for (const day of days) {
+    const city = (day.city || '').trim();
+    const lastGroup = groups[groups.length - 1];
+
+    if (lastGroup && lastGroup.city.toLowerCase() === city.toLowerCase()) {
+      lastGroup.days.push(day);
+      lastGroup.dayCount++;
+    } else {
+      groups.push({
+        city,
+        dayCount: 1,
+        days: [day],
+      });
+    }
+  }
+
+  return groups;
+}
 }
