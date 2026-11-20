@@ -4,7 +4,6 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { HttpService } from '@nestjs/axios';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { firstValueFrom } from 'rxjs';
@@ -16,7 +15,6 @@ import {
 @Injectable()
 export class ExchangeRateService {
   constructor(
-    private readonly httpService: HttpService,
     private readonly configService: ConfigService,
     @InjectModel(ExchangeRate.name)
     private readonly exchangeRateModel: Model<ExchangeRateDocument>,
