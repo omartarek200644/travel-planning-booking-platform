@@ -7,5 +7,12 @@ export class CreateItineraryDto {
   @IsString() @Length(2, 80) country: string;
   @IsDateString() startDate: string;
   @IsOptional() @IsString() @Matches(/^[A-Za-z]{3}$/) displayCurrency?: string;
-  @IsOptional() @Type(() => Boolean) @IsBoolean() isPublic?: boolean;
+    @IsOptional()
+  @Transform(({ value }) => {
+    if (value === true || value === 'true') return true;
+    if (value === false || value === 'false') return false;
+    return value;
+  })
+  @IsBoolean()
+  isPublic?: boolean;
 }
