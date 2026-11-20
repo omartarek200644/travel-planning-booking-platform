@@ -46,6 +46,15 @@ export class ItinerariesController {
 @Get('public')
 findPublic(@Query('search') search?: string) {
   return this.itineraries.findPublic(search);
+@Post(':id/clone')
+@UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
+clone(
+  @Param('id') id: string,
+  @CurrentUser('sub') userId: string,
+) {
+  return this.itineraries.clone(id, userId);
+}
 }
   @Get(':id')
   findOne(@Param('id') id: string, @CurrentUser('sub') userId?: string) { return this.itineraries.findOne(id, userId); }
