@@ -1,3 +1,4 @@
+
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types } from 'mongoose';
 
@@ -11,6 +12,10 @@ export enum NotificationType {
   ACCOUNT_SUSPENDED = 'account_suspended',
   PROVIDER_DEACTIVATED = 'provider_deactivated',
   PROVIDER_REACTIVATED = 'provider_reactivated',
+
+  // Blog notifications
+  BLOG_POST_LIKED = 'blog_post_liked',
+  BLOG_POST_COMMENTED = 'blog_post_commented',
 }
 
 @Schema({ timestamps: true, versionKey: false })
