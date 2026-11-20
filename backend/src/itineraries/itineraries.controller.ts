@@ -2,6 +2,7 @@ import { ExchangeRateService } from './exchange-rate.service';
 import {
   Body,
   Controller,
+  Query,
   Delete,
   Get,
   Param,
@@ -42,7 +43,10 @@ export class ItinerariesController {
 
   @Get() @UseGuards(JwtAuthGuard) @ApiBearerAuth()
   findMine(@CurrentUser('sub') userId: string) { return this.itineraries.findMine(userId); }
-
+@Get('public')
+findPublic(@Query('search') search?: string) {
+  return this.itineraries.findPublic(search);
+}
   @Get(':id')
   findOne(@Param('id') id: string, @CurrentUser('sub') userId?: string) { return this.itineraries.findOne(id, userId); }
 
