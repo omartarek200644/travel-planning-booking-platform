@@ -77,7 +77,7 @@ export class Post {
   })
   likes: Types.ObjectId[];
 
-  // Optional itinerary attached to this blog post (BLG-13)
+  // Optional itinerary attached to a blog post
   @Prop({
     type: Types.ObjectId,
     ref: 'Itinerary',
@@ -88,9 +88,6 @@ export class Post {
 
 export const PostSchema = SchemaFactory.createForClass(Post);
 
-// Indexes for browsing and retrieving posts
 PostSchema.index({ status: 1, createdAt: -1 });
 PostSchema.index({ author: 1, createdAt: -1 });
-
-// Text search index
 PostSchema.index({ title: 'text', tags: 'text' });
