@@ -45,6 +45,9 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
   onModuleInit() {
     this.expiryTimer = setInterval(() => {
       this.releaseExpiredHolds().catch((err) => this.logger.error('Expiry job failed', err));
+      this.completeFinishedBookings().catch((err) =>
+        this.logger.error('Completion job failed', err),
+      );
     }, EXPIRY_CHECK_MS);
   }
 
@@ -304,6 +307,22 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       cancelledCount++;
     }
     return cancelledCount;
+  }
+
+  // GEN-11: a confirmed booking becomes Completed once its flight has departed.
+  async completeFinishedBookings(): Promise<number> {
+    assertTransition('CONFIRMED', 'COMPLETED');
+
+    const departed = await this.flights
+      .find({ departureAt: { $lt: new Date() } }, { _id: 1 })
+      .lean();
+    if (departed.length === 0) return 0;
+
+    const result = await this.bookings.updateMany(
+      { flightId: { $in: departed.map((f) => f._id) }, status: 'CONFIRMED' },
+      { $set: { status: 'COMPLETED' } },
+    );
+    return result.modifiedCount;
   }
 
   // FLT-26: tell the user their booking was cancelled. A failure here must not undo the cancel.
