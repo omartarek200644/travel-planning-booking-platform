@@ -34,6 +34,10 @@ searchPosts(@Query('q') q: string) {
   getMyPosts(@CurrentUser('sub') userId: string) {
     return this.blogService.getMyPosts(userId);
   }
+  @Get('authors/:authorId')
+getAuthorProfile(@Param('authorId') authorId: string) {
+  return this.blogService.getAuthorProfile(authorId);
+}
   @Get(':id/comments')
 getComments(@Param('id') id: string) {
   return this.blogService.getComments(id);
