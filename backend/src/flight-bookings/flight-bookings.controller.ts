@@ -20,6 +20,12 @@ export class FlightBookingsController {
     return this.service.createHold(userId, dto);
   }
 
+  // FLT-25: grouped list of the user's bookings.
+  @Get()
+  list(@CurrentUser('sub') userId: string) {
+    return this.service.listForUser(userId);
+  }
+
   @Post(':id/pay')
   pay(@CurrentUser('sub') userId: string, @Param('id') id: string) {
     return this.service.startPayment(userId, id);

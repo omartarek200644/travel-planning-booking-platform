@@ -6,6 +6,7 @@ import Stripe from 'stripe';
 import { FlightBooking } from '../flight-bookings/schemas/flight-booking.schema';
 import { makeBookingReference } from '../flight-bookings/booking-reference';
 import { NotificationsService } from '../notifications/notifications.service';
+import { NotificationType } from '../notifications/schemas/notification.schema';
 
 @Injectable()
 export class PaymentsService {
@@ -85,12 +86,13 @@ export class PaymentsService {
 
     // In-app notification. A failure here must not fail the webhook.
     try {
-      await this.notifications.create(
-        booking.userId,
-        'Booking confirmed',
-        `Your flight booking ${booking.reference} is confirmed.`,
-        { bookingId: booking._id.toString(), reference: booking.reference },
-      );
+      await this.notifications.create({
+        userId: booking.userId,
+        type: NotificationType.BOOKING_CONFIRMED,
+        title: 'Booking confirmed',
+        message: `Your flight booking ${booking.reference} is confirmed.`,
+        data: { bookingId: booking._id.toString(), reference: booking.reference },
+      });
     } catch (err) {
       this.logger.error(`Could not create notification for booking ${booking._id}`, err);
     }
