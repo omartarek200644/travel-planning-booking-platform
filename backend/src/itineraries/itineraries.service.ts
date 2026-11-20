@@ -675,5 +675,64 @@ async deleteTransportCost(
 
   return itinerary.save();
 }
+async searchItineraryFlights(
+  id: string,
+  userId: string,
+  dayNumber: number,
+  searchDto: Partial<SearchFlightsDto>,
+) {
+  const itinerary = await this.findOne(id, userId);
+
+  const day = itinerary.days.find(
+    (item: any) => item.dayNumber === dayNumber,
+  );
+
+  if (!day) {
+    throw new NotFoundException('Itinerary day not found');
+  }
+
+  const transportCosts = itinerary.transportCosts.filter(
+    (item: any) => item.dayNumber === dayNumber,
+  );
+
+  if (transportCosts.length === 0) {
+    throw new NotFoundException(
+      'No transport route found for this itinerary day',
+    );
+  }
+
+  if (transportCosts.length > 1) {
+    throw new BadRequestException(
+      'Multiple transport routes exist for this day. Please select one route.',
+    );
+  }
+
+  const route = transportCosts[0];
+
+  const departureAirports =
+    await this.airportsService.findByCity(route.fromCity);
+
+  const arrivalAirports =
+    await this.airportsService.findByCity(route.toCity);
+
+  if (departureAirports.length === 0 || arrivalAirports.length === 0) {
+    throw new NotFoundException(
+      'Airport not found for the selected route',
+    );
+  }
+
+  if (departureAirports.length > 1 || arrivalAirports.length > 1) {
+    throw new BadRequestException(
+      'Multiple airports found for this route. Airport selection is required.',
+    );
+  }
+
+  return this.flightsService.searchFlights({
+    ...searchDto,
+    from: departureAirports[0].iataCode,
+    to: arrivalAirports[0].iataCode,
+    departureDate: new Date(day.date).toISOString().slice(0, 10),
+  } as SearchFlightsDto);
+}
 }
 
