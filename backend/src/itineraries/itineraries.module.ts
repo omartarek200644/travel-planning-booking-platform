@@ -1,3 +1,4 @@
+import { ExchangeRateService } from './exchange-rate.service';
 import { HttpModule } from '@nestjs/axios';
 import {
   ExchangeRate,
@@ -20,7 +21,7 @@ import { ItinerariesService } from './itineraries.service';
   HttpModule,
   ],
   controllers: [ItinerariesController],
-  providers: [ItinerariesService],
+  providers: [ItinerariesService, ExchangeRateService],
   exports: [ItinerariesService],
 })
 export class ItinerariesModule {}
