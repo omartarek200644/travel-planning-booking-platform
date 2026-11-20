@@ -24,6 +24,29 @@ images: string[];
 export const ActivitySchema = SchemaFactory.createForClass(Activity);
 
 @Schema({ _id: true })
+export class BudgetEntry {
+  @Prop({
+    type: String,
+    required: true,
+    enum: ['food', 'accommodation', 'local_transportation', 'activities'],
+  })
+  category: string;
+
+  @Prop({ type: Number, required: true, min: 0 })
+  amount: number;
+
+  @Prop({ type: String, required: true, uppercase: true, trim: true })
+  currency: string;
+
+  @Prop({ type: String, trim: true, default: '' })
+  description: string;
+}
+
+export const BudgetEntrySchema =
+  SchemaFactory.createForClass(BudgetEntry);
+
+
+@Schema({ _id: true })
 export class ItineraryDay {
   @Prop({ required: true, min: 1 })
   dayNumber: number;
@@ -38,6 +61,8 @@ export class ItineraryDay {
   notes: string;
 @Prop({ type: [ActivitySchema], default: [] })
 activities: Activity[];
+@Prop({ type: [BudgetEntrySchema], default: [] })
+budgets: BudgetEntry[];
 }
 export const ItineraryDaySchema = SchemaFactory.createForClass(ItineraryDay);
 
