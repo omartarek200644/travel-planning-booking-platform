@@ -13,8 +13,11 @@ import {
 } from '@nestjs/common';
 
 import { HotelsService } from './hotels.service';
+
 import {
   CreateHotelDto,
+  CreateHotelBookingDto,
+  CreateHotelReviewDto,
   CreateRoomDto,
   SearchHotelsDto,
   UpdateHotelDto,
@@ -29,12 +32,30 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 export class HotelsController {
   constructor(private readonly hotels: HotelsService) {}
 
+  // HTL-11/12: Search hotels
   @Get('search')
   searchHotels(@Query() query: SearchHotelsDto) {
     return this.hotels.searchHotels(query);
   }
 
-  // HTL-15: Get available rooms
+  // HTL-20: Current user's hotel bookings
+  @Get('my-bookings')
+  @UseGuards(JwtAuthGuard)
+  getMyHotelBookings(@CurrentUser('sub') userId: string) {
+    return this.hotels.getMyHotelBookings(userId);
+  }
+
+  // HTL-21: Cancel hotel booking
+  @Delete('bookings/:bookingId')
+  @UseGuards(JwtAuthGuard)
+  cancelHotelBooking(
+    @CurrentUser('sub') userId: string,
+    @Param('bookingId') bookingId: string,
+  ) {
+    return this.hotels.cancelHotelBooking(bookingId, userId);
+  }
+
+  // HTL-15: Available rooms
   @Get(':id/rooms/available')
   getAvailableRooms(
     @Param('id') id: string,
@@ -50,17 +71,40 @@ export class HotelsController {
     );
   }
 
+  // HTL-24: Get hotel reviews
+  @Get(':id/reviews')
+  getHotelReviews(@Param('id') id: string) {
+    return this.hotels.getHotelReviews(id);
+  }
+
+  // HTL-23: Create hotel review
+  @Post(':id/reviews')
+  @UseGuards(JwtAuthGuard)
+  createHotelReview(
+    @CurrentUser('sub') userId: string,
+    @Param('id') id: string,
+    @Body() dto: CreateHotelReviewDto,
+  ) {
+    return this.hotels.createHotelReview(id, userId, dto);
+  }
+
+  // HTL-01: Create hotel
   @Post()
   @UseGuards(JwtAuthGuard)
-  create(@CurrentUser('sub') userId: string, @Body() dto: CreateHotelDto) {
+  create(
+    @CurrentUser('sub') userId: string,
+    @Body() dto: CreateHotelDto,
+  ) {
     return this.hotels.createHotel(userId, dto);
   }
 
+  // HTL-02: Get hotel
   @Get(':id')
   get(@Param('id') id: string) {
     return this.hotels.getHotel(id);
   }
 
+  // HTL-02: Update hotel
   @Patch(':id')
   @UseGuards(JwtAuthGuard)
   update(
@@ -82,6 +126,28 @@ export class HotelsController {
     return this.hotels.updateHotelPolicies(id, userId, dto);
   }
 
+  // HTL-16/18: Create hotel booking
+  @Post(':id/bookings')
+  @UseGuards(JwtAuthGuard)
+  createHotelBooking(
+    @CurrentUser('sub') userId: string,
+    @Param('id') id: string,
+    @Body() dto: CreateHotelBookingDto,
+  ) {
+    return this.hotels.createHotelBooking(id, userId, dto);
+  }
+
+  // HTL-22: Moderator hotel reservations
+  @Get(':id/reservations')
+  @UseGuards(JwtAuthGuard)
+  getHotelReservations(
+    @CurrentUser('sub') userId: string,
+    @Param('id') id: string,
+  ) {
+    return this.hotels.getHotelReservations(id, userId);
+  }
+
+  // HTL-03: Create room
   @Post(':id/rooms')
   @UseGuards(JwtAuthGuard)
   createRoom(
@@ -92,6 +158,7 @@ export class HotelsController {
     return this.hotels.createRoom(id, userId, dto);
   }
 
+  // HTL-05: Update room
   @Patch(':id/rooms/:roomId')
   @UseGuards(JwtAuthGuard)
   updateRoom(
@@ -103,6 +170,7 @@ export class HotelsController {
     return this.hotels.updateRoom(id, roomId, userId, dto);
   }
 
+  // HTL-06: Delete room
   @Delete(':id/rooms/:roomId')
   @UseGuards(JwtAuthGuard)
   deleteRoom(
@@ -113,6 +181,7 @@ export class HotelsController {
     return this.hotels.deleteRoom(id, roomId, userId);
   }
 
+  // HTL-04: Create room availability
   @Post(':id/rooms/:roomId/availability')
   @UseGuards(JwtAuthGuard)
   createRoomAvailability(
@@ -167,6 +236,7 @@ export class HotelsController {
     );
   }
 
+  // HTL-08: Get hotel availability
   @Get(':id/availability')
   @UseGuards(JwtAuthGuard)
   getHotelAvailability(
