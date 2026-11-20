@@ -1,13 +1,18 @@
 
 import {
-  BadRequestException,
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Query,
+  UseGuards,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
-import { randomBytes } from 'crypto';
+
+import { HotelsService } from './hotels.service';
 
 import {
   CreateHotelDto,
@@ -19,762 +24,214 @@ import {
   UpdateRoomDto,
 } from './dto/hotel.dto';
 
-import { Hotel, HotelDocument } from './schemas/hotel.schema';
-import { Room, RoomDocument } from './schemas/room.schema';
-import {
-  RoomAvailability,
-  RoomAvailabilityDocument,
-} from './schemas/room-availability.schema';
-import {
-  HotelBooking,
-  HotelBookingDocument,
-} from './schemas/hotel-booking.schema';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
 
-@Injectable()
-export class HotelsService {
-  constructor(
-    @InjectModel(Hotel.name)
-    private readonly hotelModel: Model<HotelDocument>,
+@Controller('hotels')
+export class HotelsController {
+  constructor(private readonly hotels: HotelsService) {}
 
-    @InjectModel(Room.name)
-    private readonly roomModel: Model<RoomDocument>,
-
-    @InjectModel(RoomAvailability.name)
-    private readonly availabilityModel: Model<RoomAvailabilityDocument>,
-
-    @InjectModel(HotelBooking.name)
-    private readonly hotelBookingModel: Model<HotelBookingDocument>,
-  ) {}
-
-  private async getOwnedHotel(
-    hotelId: string,
-    userId: string,
-  ): Promise<HotelDocument> {
-    const hotel = await this.hotelModel.findById(hotelId);
-
-    if (!hotel) {
-      throw new NotFoundException('Hotel not found');
-    }
-
-    if (hotel.moderatorId.toString() !== userId) {
-      throw new ForbiddenException(
-        'You can only manage your assigned hotel',
-      );
-    }
-
-    return hotel;
+  // HTL-11/12: Search hotels
+  @Get('search')
+  searchHotels(@Query() query: SearchHotelsDto) {
+    return this.hotels.searchHotels(query);
   }
 
-  private validateDateRange(startDate: string, endDate: string) {
-    const start = new Date(startDate);
-    const end = new Date(endDate);
-
-    if (
-      !startDate ||
-      !endDate ||
-      Number.isNaN(start.getTime()) ||
-      Number.isNaN(end.getTime()) ||
-      start >= end
-    ) {
-      throw new BadRequestException(
-        'Invalid date range. End date must be after start date.',
-      );
-    }
-
-    return { start, end };
+  // HTL-20: Get current user's hotel bookings
+  @Get('my-bookings')
+  @UseGuards(JwtAuthGuard)
+  getMyHotelBookings(@CurrentUser('sub') userId: string) {
+    return this.hotels.getMyHotelBookings(userId);
   }
 
-  createHotel(userId: string, dto: CreateHotelDto) {
-    return this.hotelModel.create({
-      ...dto,
-      moderatorId: new Types.ObjectId(userId),
-    });
-  }
-
-  async getHotel(hotelId: string) {
-    const hotel = await this.hotelModel.findById(hotelId);
-
-    if (!hotel) {
-      throw new NotFoundException('Hotel not found');
-    }
-
-    return hotel;
-  }
-
-  async updateHotel(
-    hotelId: string,
-    userId: string,
-    dto: UpdateHotelDto,
+  // HTL-21: Cancel a hotel booking
+  @Delete('bookings/:bookingId')
+  @UseGuards(JwtAuthGuard)
+  cancelHotelBooking(
+    @CurrentUser('sub') userId: string,
+    @Param('bookingId') bookingId: string,
   ) {
-    const hotel = await this.getOwnedHotel(hotelId, userId);
-
-    Object.assign(hotel, dto);
-
-    return hotel.save();
+    return this.hotels.cancelHotelBooking(bookingId, userId);
   }
 
-  async updateHotelPolicies(
-    hotelId: string,
-    userId: string,
-    dto: UpdateHotelPoliciesDto,
+  // HTL-15: Get available rooms
+  @Get(':id/rooms/available')
+  getAvailableRooms(
+    @Param('id') id: string,
+    @Query('startDate') startDate: string,
+    @Query('endDate') endDate: string,
+    @Query('guests') guests: string,
   ) {
-    const hotel = await this.getOwnedHotel(hotelId, userId);
-
-    if (Object.keys(dto).length === 0) {
-      throw new BadRequestException(
-        'At least one policy field must be provided.',
-      );
-    }
-
-    Object.assign(hotel, dto);
-
-    return hotel.save();
+    return this.hotels.getAvailableRooms(
+      id,
+      startDate,
+      endDate,
+      Number(guests),
+    );
   }
 
-  async createRoom(
-    hotelId: string,
-    userId: string,
-    dto: CreateRoomDto,
+  // Create hotel
+  @Post()
+  @UseGuards(JwtAuthGuard)
+  create(
+    @CurrentUser('sub') userId: string,
+    @Body() dto: CreateHotelDto,
   ) {
-    await this.getOwnedHotel(hotelId, userId);
-
-    return this.roomModel.create({
-      ...dto,
-      hotelId: new Types.ObjectId(hotelId),
-    });
+    return this.hotels.createHotel(userId, dto);
   }
 
-  async updateRoom(
-    hotelId: string,
-    roomId: string,
-    userId: string,
-    dto: UpdateRoomDto,
-  ) {
-    await this.getOwnedHotel(hotelId, userId);
-
-    const room = await this.roomModel.findOne({
-      _id: roomId,
-      hotelId,
-    });
-
-    if (!room) {
-      throw new NotFoundException('Room not found');
-    }
-
-    Object.assign(room, dto);
-
-    return room.save();
+  // Get hotel profile
+  @Get(':id')
+  get(@Param('id') id: string) {
+    return this.hotels.getHotel(id);
   }
 
-  async deleteRoom(
-    hotelId: string,
-    roomId: string,
-    userId: string,
+  // Update hotel profile
+  @Patch(':id')
+  @UseGuards(JwtAuthGuard)
+  update(
+    @CurrentUser('sub') userId: string,
+    @Param('id') id: string,
+    @Body() dto: UpdateHotelDto,
   ) {
-    await this.getOwnedHotel(hotelId, userId);
-
-    const result = await this.roomModel.deleteOne({
-      _id: roomId,
-      hotelId,
-    });
-
-    if (result.deletedCount === 0) {
-      throw new NotFoundException('Room not found');
-    }
-
-    await this.availabilityModel.deleteMany({
-      hotelId: new Types.ObjectId(hotelId),
-      roomId: new Types.ObjectId(roomId),
-    });
-
-    return { deleted: true };
+    return this.hotels.updateHotel(id, userId, dto);
   }
 
-  async createRoomAvailability(
-    hotelId: string,
-    roomId: string,
-    userId: string,
-    startDate: string,
-    endDate: string,
+  // HTL-09/10: Update hotel policies
+  @Put(':id/policies')
+  @UseGuards(JwtAuthGuard)
+  updateHotelPolicies(
+    @CurrentUser('sub') userId: string,
+    @Param('id') id: string,
+    @Body() dto: UpdateHotelPoliciesDto,
   ) {
-    await this.getOwnedHotel(hotelId, userId);
+    return this.hotels.updateHotelPolicies(id, userId, dto);
+  }
 
-    const { start, end } = this.validateDateRange(
+  // HTL-16/18: Create hotel booking
+  @Post(':id/bookings')
+  @UseGuards(JwtAuthGuard)
+  createHotelBooking(
+    @CurrentUser('sub') userId: string,
+    @Param('id') id: string,
+    @Body() dto: CreateHotelBookingDto,
+  ) {
+    return this.hotels.createHotelBooking(id, userId, dto);
+  }
+
+  // HTL-22: Get hotel reservations for moderator
+  @Get(':id/reservations')
+  @UseGuards(JwtAuthGuard)
+  getHotelReservations(
+    @CurrentUser('sub') userId: string,
+    @Param('id') id: string,
+  ) {
+    return this.hotels.getHotelReservations(id, userId);
+  }
+
+  // Create room
+  @Post(':id/rooms')
+  @UseGuards(JwtAuthGuard)
+  createRoom(
+    @CurrentUser('sub') userId: string,
+    @Param('id') id: string,
+    @Body() dto: CreateRoomDto,
+  ) {
+    return this.hotels.createRoom(id, userId, dto);
+  }
+
+  // Update room
+  @Patch(':id/rooms/:roomId')
+  @UseGuards(JwtAuthGuard)
+  updateRoom(
+    @CurrentUser('sub') userId: string,
+    @Param('id') id: string,
+    @Param('roomId') roomId: string,
+    @Body() dto: UpdateRoomDto,
+  ) {
+    return this.hotels.updateRoom(id, roomId, userId, dto);
+  }
+
+  // Delete room
+  @Delete(':id/rooms/:roomId')
+  @UseGuards(JwtAuthGuard)
+  deleteRoom(
+    @CurrentUser('sub') userId: string,
+    @Param('id') id: string,
+    @Param('roomId') roomId: string,
+  ) {
+    return this.hotels.deleteRoom(id, roomId, userId);
+  }
+
+  // HTL-04: Create room availability
+  @Post(':id/rooms/:roomId/availability')
+  @UseGuards(JwtAuthGuard)
+  createRoomAvailability(
+    @CurrentUser('sub') userId: string,
+    @Param('id') id: string,
+    @Param('roomId') roomId: string,
+    @Body() body: { startDate: string; endDate: string },
+  ) {
+    return this.hotels.createRoomAvailability(
+      id,
+      roomId,
+      userId,
+      body.startDate,
+      body.endDate,
+    );
+  }
+
+  // HTL-05: Update room availability
+  @Patch(':id/rooms/:roomId/availability/:availabilityId')
+  @UseGuards(JwtAuthGuard)
+  updateRoomAvailability(
+    @CurrentUser('sub') userId: string,
+    @Param('id') id: string,
+    @Param('roomId') roomId: string,
+    @Param('availabilityId') availabilityId: string,
+    @Body() body: { startDate: string; endDate: string },
+  ) {
+    return this.hotels.updateRoomAvailability(
+      id,
+      roomId,
+      availabilityId,
+      userId,
+      body.startDate,
+      body.endDate,
+    );
+  }
+
+  // HTL-06: Delete room availability
+  @Delete(':id/rooms/:roomId/availability/:availabilityId')
+  @UseGuards(JwtAuthGuard)
+  deleteRoomAvailability(
+    @CurrentUser('sub') userId: string,
+    @Param('id') id: string,
+    @Param('roomId') roomId: string,
+    @Param('availabilityId') availabilityId: string,
+  ) {
+    return this.hotels.deleteRoomAvailability(
+      id,
+      roomId,
+      availabilityId,
+      userId,
+    );
+  }
+
+  // HTL-08: Get hotel availability
+  @Get(':id/availability')
+  @UseGuards(JwtAuthGuard)
+  getHotelAvailability(
+    @CurrentUser('sub') userId: string,
+    @Param('id') id: string,
+    @Query('startDate') startDate: string,
+    @Query('endDate') endDate: string,
+  ) {
+    return this.hotels.getHotelAvailability(
+      id,
+      userId,
       startDate,
       endDate,
     );
-
-    const room = await this.roomModel.findOne({
-      _id: roomId,
-      hotelId,
-    });
-
-    if (!room) {
-      throw new NotFoundException('Room not found');
-    }
-
-    const overlapping = await this.availabilityModel.findOne({
-      hotelId: new Types.ObjectId(hotelId),
-      roomId: new Types.ObjectId(roomId),
-      startDate: { $lt: end },
-      endDate: { $gt: start },
-    });
-
-    if (overlapping) {
-      throw new BadRequestException(
-        'This date range overlaps an existing availability range.',
-      );
-    }
-
-    return this.availabilityModel.create({
-      hotelId: new Types.ObjectId(hotelId),
-      roomId: new Types.ObjectId(roomId),
-      startDate: start,
-      endDate: end,
-    });
-  }
-
-  async updateRoomAvailability(
-    hotelId: string,
-    roomId: string,
-    availabilityId: string,
-    userId: string,
-    startDate: string,
-    endDate: string,
-  ) {
-    await this.getOwnedHotel(hotelId, userId);
-
-    const { start, end } = this.validateDateRange(
-      startDate,
-      endDate,
-    );
-
-    const availability = await this.availabilityModel.findOne({
-      _id: availabilityId,
-      hotelId: new Types.ObjectId(hotelId),
-      roomId: new Types.ObjectId(roomId),
-    });
-
-    if (!availability) {
-      throw new NotFoundException(
-        'Room availability record not found',
-      );
-    }
-
-    const overlapping = await this.availabilityModel.findOne({
-      _id: { $ne: availability._id },
-      hotelId: new Types.ObjectId(hotelId),
-      roomId: new Types.ObjectId(roomId),
-      startDate: { $lt: end },
-      endDate: { $gt: start },
-    });
-
-    if (overlapping) {
-      throw new BadRequestException(
-        'This date range overlaps an existing availability range.',
-      );
-    }
-
-    availability.startDate = start;
-    availability.endDate = end;
-
-    return availability.save();
-  }
-
-  async deleteRoomAvailability(
-    hotelId: string,
-    roomId: string,
-    availabilityId: string,
-    userId: string,
-  ) {
-    await this.getOwnedHotel(hotelId, userId);
-
-    const result = await this.availabilityModel.deleteOne({
-      _id: availabilityId,
-      hotelId: new Types.ObjectId(hotelId),
-      roomId: new Types.ObjectId(roomId),
-    });
-
-    if (result.deletedCount === 0) {
-      throw new NotFoundException(
-        'Room availability record not found',
-      );
-    }
-
-    return { deleted: true };
-  }
-
-  async getAvailableRooms(
-    hotelId: string,
-    startDate: string,
-    endDate: string,
-    guests: number,
-  ) {
-    const hotel = await this.getHotel(hotelId);
-
-    if (!hotel.isActive) {
-      throw new NotFoundException('Hotel is not available');
-    }
-
-    const { start, end } = this.validateDateRange(
-      startDate,
-      endDate,
-    );
-
-    if (!Number.isInteger(guests) || guests < 1) {
-      throw new BadRequestException('Guests must be at least 1.');
-    }
-
-    const rooms = await this.roomModel.find({
-      hotelId: new Types.ObjectId(hotelId),
-      isActive: true,
-      capacity: { $gte: guests },
-    }).lean();
-
-    if (rooms.length === 0) {
-      return {
-        hotelId,
-        startDate: start,
-        endDate: end,
-        guests,
-        rooms: [],
-      };
-    }
-
-    const roomIds = rooms.map((room) => room._id);
-
-    const availabilityRecords = await this.availabilityModel.find({
-      hotelId: new Types.ObjectId(hotelId),
-      roomId: { $in: roomIds },
-      startDate: { $lte: start },
-      endDate: { $gte: end },
-    }).lean();
-
-    const availableRoomIds = new Set(
-      availabilityRecords.map((record) =>
-        record.roomId.toString(),
-      ),
-    );
-
-    const availableRooms = rooms.filter((room) =>
-      availableRoomIds.has(room._id.toString()),
-    );
-
-    return {
-      hotelId,
-      startDate: start,
-      endDate: end,
-      guests,
-      totalAvailableRooms: availableRooms.length,
-      rooms: availableRooms,
-    };
-  }
-
-  async getHotelAvailability(
-    hotelId: string,
-    userId: string,
-    startDate: string,
-    endDate: string,
-  ) {
-    await this.getOwnedHotel(hotelId, userId);
-
-    const { start, end } = this.validateDateRange(
-      startDate,
-      endDate,
-    );
-
-    const rooms = await this.roomModel.find({
-      hotelId: new Types.ObjectId(hotelId),
-      isActive: true,
-    });
-
-    const availabilityRecords = await this.availabilityModel.find({
-      hotelId: new Types.ObjectId(hotelId),
-      startDate: { $lte: start },
-      endDate: { $gte: end },
-    });
-
-    return {
-      hotelId,
-      startDate: start,
-      endDate: end,
-      rooms: rooms.map((room) => {
-        const available = availabilityRecords.some(
-          (record) =>
-            record.roomId.toString() === room._id.toString(),
-        );
-
-        return {
-          roomId: room._id,
-          roomName: room.name,
-          status: available ? 'Available' : 'Blocked',
-          reservationReference: null,
-        };
-      }),
-    };
-  }
-
-  async searchHotels(query: SearchHotelsDto) {
-    const {
-      destination,
-      checkInDate,
-      checkOutDate,
-      guests,
-      minPrice,
-      maxPrice,
-      sortBy = 'name',
-      sortOrder = 'asc',
-      page = 1,
-      limit = 10,
-    } = query;
-
-    const checkIn = new Date(checkInDate);
-    const checkOut = new Date(checkOutDate);
-
-    if (
-      !destination ||
-      !checkInDate ||
-      !checkOutDate ||
-      Number.isNaN(checkIn.getTime()) ||
-      Number.isNaN(checkOut.getTime()) ||
-      checkIn >= checkOut
-    ) {
-      throw new BadRequestException(
-        'Please provide a destination and a valid check-in/check-out date range.',
-      );
-    }
-
-    if (!Number.isInteger(guests) || guests < 1) {
-      throw new BadRequestException('Guests must be at least 1.');
-    }
-
-    if (
-      (minPrice !== undefined && minPrice < 0) ||
-      (maxPrice !== undefined && maxPrice < 0) ||
-      (minPrice !== undefined &&
-        maxPrice !== undefined &&
-        minPrice > maxPrice)
-    ) {
-      throw new BadRequestException('Invalid price range.');
-    }
-
-    const currentPage = Math.max(1, page);
-    const pageSize = Math.min(100, Math.max(1, limit));
-
-    const hotelFilter = {
-      isActive: true,
-      $or: [
-        { city: { $regex: destination, $options: 'i' } },
-        { country: { $regex: destination, $options: 'i' } },
-      ],
-    };
-
-    const hotels = await this.hotelModel.find(hotelFilter).lean();
-
-    const results = [];
-
-    for (const hotel of hotels) {
-      const roomFilter: Record<string, any> = {
-        hotelId: hotel._id,
-        isActive: true,
-        capacity: { $gte: guests },
-      };
-
-      if (minPrice !== undefined || maxPrice !== undefined) {
-        roomFilter.pricePerNight = {};
-
-        if (minPrice !== undefined) {
-          roomFilter.pricePerNight.$gte = minPrice;
-        }
-
-        if (maxPrice !== undefined) {
-          roomFilter.pricePerNight.$lte = maxPrice;
-        }
-      }
-
-      const rooms = await this.roomModel.find(roomFilter).lean();
-
-      if (rooms.length === 0) {
-        continue;
-      }
-
-      const roomIds = rooms.map((room) => room._id);
-
-      const availableRecords = await this.availabilityModel.find({
-        hotelId: hotel._id,
-        roomId: { $in: roomIds },
-        startDate: { $lte: checkIn },
-        endDate: { $gte: checkOut },
-      }).lean();
-
-      const availableRoomIds = new Set(
-        availableRecords.map((record) =>
-          record.roomId.toString(),
-        ),
-      );
-
-      const availableRooms = rooms.filter((room) =>
-        availableRoomIds.has(room._id.toString()),
-      );
-
-      if (availableRooms.length === 0) {
-        continue;
-      }
-
-      const lowestPrice = Math.min(
-        ...availableRooms.map((room) => room.pricePerNight),
-      );
-
-      results.push({
-        ...hotel,
-        availableRooms,
-        lowestPricePerNight: lowestPrice,
-      });
-    }
-
-    const sortDirection = sortOrder === 'desc' ? -1 : 1;
-
-    results.sort((a, b) => {
-      if (sortBy === 'price') {
-        return (
-          (a.lowestPricePerNight - b.lowestPricePerNight) *
-          sortDirection
-        );
-      }
-
-      if (sortBy === 'city') {
-        return (
-          String(a.city).localeCompare(String(b.city)) *
-          sortDirection
-        );
-      }
-
-      return (
-        String(a.name).localeCompare(String(b.name)) *
-        sortDirection
-      );
-    });
-
-    const totalResults = results.length;
-    const totalPages = Math.ceil(totalResults / pageSize);
-
-    const paginatedResults = results.slice(
-      (currentPage - 1) * pageSize,
-      currentPage * pageSize,
-    );
-
-    return {
-      filters: {
-        destination,
-        checkInDate: checkIn,
-        checkOutDate: checkOut,
-        guests,
-        minPrice,
-        maxPrice,
-        sortBy,
-        sortOrder,
-      },
-      pagination: {
-        page: currentPage,
-        limit: pageSize,
-        totalResults,
-        totalPages,
-      },
-      hotels: paginatedResults,
-    };
-  }
-
-  // HTL-16/18: Create a hotel booking
-  async createHotelBooking(
-    hotelId: string,
-    userId: string,
-    dto: CreateHotelBookingDto,
-  ) {
-    const hotel = await this.getHotel(hotelId);
-
-    if (!hotel.isActive) {
-      throw new BadRequestException('Hotel is not available');
-    }
-
-    const { start, end } = this.validateDateRange(
-      dto.checkInDate,
-      dto.checkOutDate,
-    );
-
-    if (!Number.isInteger(dto.guests) || dto.guests < 1) {
-      throw new BadRequestException('Guests must be at least 1.');
-    }
-
-    const requestedRoomIds = dto.rooms.map((room) => room.roomId);
-
-    if (new Set(requestedRoomIds).size !== requestedRoomIds.length) {
-      throw new BadRequestException(
-        'Each room type can only appear once in a booking.',
-      );
-    }
-
-    const rooms = await this.roomModel.find({
-      _id: {
-        $in: requestedRoomIds.map(
-          (id) => new Types.ObjectId(id),
-        ),
-      },
-      hotelId: new Types.ObjectId(hotelId),
-      isActive: true,
-    });
-
-    if (rooms.length !== requestedRoomIds.length) {
-      throw new NotFoundException(
-        'One or more rooms were not found or are inactive.',
-      );
-    }
-
-    const existingBookings = await this.hotelBookingModel.find({
-      hotelId: new Types.ObjectId(hotelId),
-      status: { $in: ['pending', 'confirmed'] },
-      checkInDate: { $lt: end },
-      checkOutDate: { $gt: start },
-    });
-
-    const nights = Math.ceil(
-      (end.getTime() - start.getTime()) /
-        (1000 * 60 * 60 * 24),
-    );
-
-    let totalCapacity = 0;
-    let totalPrice = 0;
-
-    const bookedRooms = [];
-
-    for (const requestedRoom of dto.rooms) {
-      const room = rooms.find(
-        (item) =>
-          item._id.toString() === requestedRoom.roomId,
-      );
-
-      if (!room) {
-        throw new NotFoundException('Room not found');
-      }
-
-      const availability = await this.availabilityModel.findOne({
-        hotelId: new Types.ObjectId(hotelId),
-        roomId: room._id,
-        startDate: { $lte: start },
-        endDate: { $gte: end },
-      });
-
-      if (!availability) {
-        throw new BadRequestException(
-          `Room "${room.name}" is not available for the selected dates.`,
-        );
-      }
-
-      const alreadyBooked = existingBookings.reduce(
-        (total, booking) => {
-          const matchingRoom = booking.rooms.find(
-            (item) =>
-              item.roomId.toString() === room._id.toString(),
-          );
-
-          return total + (matchingRoom?.quantity ?? 0);
-        },
-        0,
-      );
-
-      const remainingUnits = room.totalUnits - alreadyBooked;
-
-      if (requestedRoom.quantity > remainingUnits) {
-        throw new BadRequestException(
-          `Not enough units available for room "${room.name}".`,
-        );
-      }
-
-      totalCapacity += room.capacity * requestedRoom.quantity;
-
-      totalPrice +=
-        room.pricePerNight *
-        requestedRoom.quantity *
-        nights;
-
-      bookedRooms.push({
-        roomId: room._id,
-        quantity: requestedRoom.quantity,
-        pricePerNight: room.pricePerNight,
-      });
-    }
-
-    if (totalCapacity < dto.guests) {
-      throw new BadRequestException(
-        'The selected rooms do not have enough capacity for all guests.',
-      );
-    }
-
-    const bookingReference =
-      `HTL-${Date.now()}-${randomBytes(3).toString('hex').toUpperCase()}`;
-
-    return this.hotelBookingModel.create({
-      userId: new Types.ObjectId(userId),
-      hotelId: new Types.ObjectId(hotelId),
-      rooms: bookedRooms,
-      checkInDate: start,
-      checkOutDate: end,
-      guests: dto.guests,
-      totalPrice,
-      status: 'pending',
-      bookingReference,
-    });
-  }
-
-  // HTL-20: Get a user's hotel bookings
-  async getMyHotelBookings(userId: string) {
-    return this.hotelBookingModel
-      .find({ userId: new Types.ObjectId(userId) })
-      .populate('hotelId')
-      .sort({ createdAt: -1 });
-  }
-
-  // HTL-22: Get reservations for the moderator's hotel
-  async getHotelReservations(
-    hotelId: string,
-    userId: string,
-  ) {
-    await this.getOwnedHotel(hotelId, userId);
-
-    return this.hotelBookingModel
-      .find({ hotelId: new Types.ObjectId(hotelId) })
-      .populate('userId', 'name email')
-      .populate('rooms.roomId')
-      .sort({ createdAt: -1 });
-  }
-
-  // HTL-21: Cancel a user's hotel booking
-  async cancelHotelBooking(
-    bookingId: string,
-    userId: string,
-  ) {
-    const booking = await this.hotelBookingModel.findOne({
-      _id: bookingId,
-      userId: new Types.ObjectId(userId),
-    });
-
-    if (!booking) {
-      throw new NotFoundException('Hotel booking not found');
-    }
-
-    if (booking.status === 'cancelled') {
-      throw new BadRequestException(
-        'This booking has already been cancelled.',
-      );
-    }
-
-    booking.status = 'cancelled';
-
-    await booking.save();
-
-    return {
-      message: 'Hotel booking cancelled successfully',
-      bookingReference: booking.bookingReference,
-      status: booking.status,
-    };
   }
 }
