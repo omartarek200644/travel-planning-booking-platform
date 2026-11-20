@@ -25,6 +25,9 @@ import {
 
 import { User, UserDocument } from '../users/schemas/user.schema';
 
+import { NotificationsService } from '../notifications/notifications.service';
+import { NotificationType } from '../notifications/schemas/notification.schema';
+
 @Injectable()
 export class BlogService {
   constructor(
@@ -36,6 +39,8 @@ export class BlogService {
 
     @InjectModel(User.name)
     private readonly userModel: Model<UserDocument>,
+
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   private validateObjectId(id: string): void {
@@ -266,6 +271,20 @@ export class BlogService {
 
     await post.save();
 
+    // NOTIFY POST AUTHOR ABOUT A NEW LIKE
+    if (!alreadyLiked && post.author.toString() !== userId) {
+      await this.notificationsService.create({
+        userId: post.author,
+        type: NotificationType.BLOG_POST_LIKED,
+        title: 'New like on your post',
+        message: 'Someone liked your blog post.',
+        data: {
+          postId: post._id.toString(),
+          likedBy: userId,
+        },
+      });
+    }
+
     return {
       liked: !alreadyLiked,
       likesCount: post.likes.length,
@@ -298,11 +317,28 @@ export class BlogService {
       );
     }
 
-    return this.commentModel.create({
+    const comment = await this.commentModel.create({
       post: new Types.ObjectId(postId),
       author: new Types.ObjectId(userId),
       content: content.trim(),
     });
+
+    // NOTIFY POST AUTHOR ABOUT A NEW COMMENT
+    if (post.author.toString() !== userId) {
+      await this.notificationsService.create({
+        userId: post.author,
+        type: NotificationType.BLOG_POST_COMMENTED,
+        title: 'New comment on your post',
+        message: 'Someone commented on your blog post.',
+        data: {
+          postId: post._id.toString(),
+          commentId: comment._id.toString(),
+          commentedBy: userId,
+        },
+      });
+    }
+
+    return comment;
   }
 
   // GET POST COMMENTS
@@ -469,11 +505,11 @@ export class BlogService {
       throw new NotFoundException('Image not found in this post');
     }
 
-    // Update the database first
+    // UPDATE DATABASE FIRST
     post.images.splice(imageIndex, 1);
     await post.save();
 
-    // Then remove the physical file
+    // THEN REMOVE THE PHYSICAL FILE
     const imagePath = join(
       process.cwd(),
       'uploads',
