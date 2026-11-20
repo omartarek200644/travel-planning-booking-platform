@@ -473,7 +473,7 @@ async getBudgetSummary(id: string, userId: string) {
       if (transport.dayNumber === day.dayNumber) {
         await addAmount(
           'intercity_transportation',
-          transport.currency.toUpperCase(),
+          (transport.currency || displayCurrency).toUpperCase(),
           Number(transport.amount) || 0,
         );
       }
