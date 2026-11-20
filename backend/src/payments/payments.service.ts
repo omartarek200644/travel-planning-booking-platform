@@ -4,6 +4,8 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import Stripe from 'stripe';
 import { FlightBooking } from '../flight-bookings/schemas/flight-booking.schema';
+import { makeBookingReference } from '../flight-bookings/booking-reference';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class PaymentsService {
@@ -14,6 +16,7 @@ export class PaymentsService {
   constructor(
     private readonly config: ConfigService,
     @InjectModel(FlightBooking.name) private readonly bookingModel: Model<FlightBooking>,
+    private readonly notifications: NotificationsService,
   ) {
     this.stripe = new Stripe(this.config.getOrThrow<string>('STRIPE_SECRET_KEY'));
     this.webhookSecret = this.config.getOrThrow<string>('STRIPE_WEBHOOK_SECRET');
@@ -58,17 +61,38 @@ export class PaymentsService {
 
   // Atomic: only a booking that is still pending and not expired gets confirmed.
   // Repeated webhook deliveries do nothing the second time.
+  // FLT-23: the same update sets the booking reference and confirmation time.
   private async confirmBooking(intent: Stripe.PaymentIntent): Promise<void> {
-    const result = await this.bookingModel
-      .updateOne(
+    const booking = await this.bookingModel
+      .findOneAndUpdate(
         { paymentIntentId: intent.id, status: 'PENDING_PAYMENT', expiresAt: { $gt: new Date() } },
-        { $set: { status: 'CONFIRMED' } },
+        {
+          $set: {
+            status: 'CONFIRMED',
+            confirmedAt: new Date(),
+            reference: makeBookingReference(),
+          },
+        },
+        { new: true },
       )
       .exec();
 
-    if (result.modifiedCount === 0) {
+    if (!booking) {
       // Paid after the hold expired (or already processed). Needs a refund (PAY-03).
       this.logger.error(`Payment ${intent.id} succeeded but no pending booking was confirmed`);
+      return;
+    }
+
+    // In-app notification. A failure here must not fail the webhook.
+    try {
+      await this.notifications.create(
+        booking.userId,
+        'Booking confirmed',
+        `Your flight booking ${booking.reference} is confirmed.`,
+        { bookingId: booking._id.toString(), reference: booking.reference },
+      );
+    } catch (err) {
+      this.logger.error(`Could not create notification for booking ${booking._id}`, err);
     }
   }
 }
