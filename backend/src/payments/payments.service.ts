@@ -7,6 +7,7 @@ import { FlightBooking } from '../flight-bookings/schemas/flight-booking.schema'
 import { makeBookingReference } from '../flight-bookings/booking-reference';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/schemas/notification.schema';
+import { assertTransition } from '../bookings/booking-status';
 
 @Injectable()
 export class PaymentsService {
@@ -108,6 +109,9 @@ export class PaymentsService {
   // Repeated webhook deliveries do nothing the second time.
   // FLT-23: the same update sets the booking reference and confirmation time.
   private async confirmBooking(intent: Stripe.PaymentIntent): Promise<void> {
+    // GEN-11: only PENDING_PAYMENT -> CONFIRMED is allowed here.
+    assertTransition('PENDING_PAYMENT', 'CONFIRMED');
+
     const booking = await this.bookingModel
       .findOneAndUpdate(
         { paymentIntentId: intent.id, status: 'PENDING_PAYMENT', expiresAt: { $gt: new Date() } },
