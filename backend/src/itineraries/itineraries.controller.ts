@@ -207,4 +207,14 @@ deleteBudget(
   );
 }
 
+@Get(':id/budget-summary')
+@UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
+getBudgetSummary(
+  @Param('id') id: string,
+  @CurrentUser('sub') userId: string,
+) {
+  return this.itineraries.getBudgetSummary(id, userId);
+}
+
 }
