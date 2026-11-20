@@ -1,3 +1,4 @@
+import { ExchangeRateService } from './exchange-rate.service';
 import {
   Body,
   Controller,
@@ -31,7 +32,10 @@ import { FileInterceptor } from '@nestjs/platform-express';
 @ApiTags('Itineraries')
 @Controller('itineraries')
 export class ItinerariesController {
-  constructor(private readonly itineraries: ItinerariesService) {}
+  constructor(
+  private readonly itineraries: ItinerariesService,
+  private readonly exchangeRateService: ExchangeRateService,
+) {}
 
   @Post() @UseGuards(JwtAuthGuard) @ApiBearerAuth()
   create(@CurrentUser('sub') userId: string, @Body() dto: CreateItineraryDto) { return this.itineraries.create(userId, dto); }
@@ -259,5 +263,13 @@ deleteTransportCost(
     transportCostId,
     userId,
   );
+}
+@Get('exchange-rates/:baseCurrency')
+@UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
+getExchangeRates(
+  @Param('baseCurrency') baseCurrency: string,
+) {
+  return this.exchangeRateService.getRates(baseCurrency);
 }
 }
