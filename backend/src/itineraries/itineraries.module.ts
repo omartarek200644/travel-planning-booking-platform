@@ -1,3 +1,4 @@
+import { HotelsModule } from '../hotels/hotels.module';
 import { ExchangeRateService } from './exchange-rate.service';
 import {
   ExchangeRate,
@@ -17,6 +18,7 @@ import { ItinerariesService } from './itineraries.service';
   { name: ExchangeRate.name, schema: ExchangeRateSchema },
 ]),
     ReferenceDataModule,
+ HotelsModule,
   ],
   controllers: [ItinerariesController],
   providers: [ItinerariesService, ExchangeRateService],
