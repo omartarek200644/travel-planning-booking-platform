@@ -22,6 +22,7 @@ import { PolicyAcceptance, PolicyAcceptanceDocument } from '../bookings/schemas/
 import { buildETicketPdf } from './eticket';
 import { groupBookings } from './booking-list';
 import { quoteCancellation } from './cancellation';
+import { assertTransition, BookingStatus } from '../bookings/booking-status';
 
 const HOLD_MINUTES = 10;
 const EXPIRY_CHECK_MS = 60_000;
@@ -232,6 +233,9 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
 
     const booking = await this.findOwnedBooking(userId, bookingId);
     const quote = await this.buildCancelQuote(booking);
+
+    // GEN-11: only CONFIRMED -> CANCELLED is allowed here.
+    assertTransition(booking.status as BookingStatus, 'CANCELLED');
 
     // Atomic: only one request can move the booking from CONFIRMED to CANCELLED.
     const update: Record<string, unknown> = {
