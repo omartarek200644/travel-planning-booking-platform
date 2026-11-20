@@ -12,9 +12,11 @@ import { Flight, FlightDocument } from '../flights/schemas/flight.schema';
 import { FlightBooking, FlightBookingDocument } from './schemas/flight-booking.schema';
 import { CreateHoldDto } from './dto/create-hold.dto';
 import { priceBooking } from './booking-pricing';
+import { PaymentsService } from '../payments/payments.service';
 
 const HOLD_MINUTES = 10;
 const EXPIRY_CHECK_MS = 60_000;
+const CURRENCY = 'usd'; // TODO: confirm the single currency with PAY-04
 
 @Injectable()
 export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
@@ -24,6 +26,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
   constructor(
     @InjectModel(Flight.name) private readonly flights: Model<FlightDocument>,
     @InjectModel(FlightBooking.name) private readonly bookings: Model<FlightBookingDocument>,
+    private readonly payments: PaymentsService,
   ) {}
 
   onModuleInit() {
@@ -92,6 +95,51 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  // PAY-01: start (or resume) payment for one of the user's pending bookings.
+  async startPayment(userId: string, bookingId: string) {
+    if (!Types.ObjectId.isValid(bookingId)) {
+      throw new NotFoundException('Booking not found');
+    }
+    const booking = await this.bookings.findById(bookingId).exec();
+    if (!booking || booking.userId.toString() !== userId) {
+      throw new NotFoundException('Booking not found');
+    }
+    if (booking.status !== 'PENDING_PAYMENT' || booking.expiresAt <= new Date()) {
+      throw new ConflictException('This booking is no longer awaiting payment');
+    }
+
+    // Retry: reuse the existing PaymentIntent if Stripe still considers it open.
+    if (booking.paymentIntentId) {
+      const existing = await this.payments.retrieveIntent(booking.paymentIntentId);
+      if (existing.status !== 'canceled' && existing.status !== 'succeeded') {
+        return {
+          bookingId,
+          paymentIntentId: existing.id,
+          clientSecret: existing.client_secret,
+          amount: existing.amount,
+          currency: existing.currency,
+        };
+      }
+    }
+
+    const intent = await this.payments.createPaymentIntent(
+      Math.round(booking.totalPrice * 100),
+      CURRENCY,
+    );
+    await this.bookings.updateOne(
+      { _id: booking._id },
+      { $set: { paymentIntentId: intent.id } },
+    );
+
+    return {
+      bookingId,
+      paymentIntentId: intent.id,
+      clientSecret: intent.client_secret,
+      amount: intent.amount,
+      currency: intent.currency,
+    };
+  }
+
   async releaseExpiredHolds(): Promise<number> {
     let released = 0;
     for (;;) {
@@ -103,6 +151,9 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       );
       if (!booking) break;
       await this.restoreSeats(booking.flightId, booking.cabinClass, booking.seats);
+      if (booking.paymentIntentId) {
+        await this.payments.cancelIntent(booking.paymentIntentId);
+      }
       released++;
     }
     return released;
