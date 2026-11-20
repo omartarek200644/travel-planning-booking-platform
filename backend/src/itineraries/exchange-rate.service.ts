@@ -61,12 +61,13 @@ if (!response.ok) {
 
 const data = await response.json();
 
-      if (
-        data?.success === false ||
-        typeof data?.base !== 'string' ||
-data.base.toUpperCase() !== base
-        !data?.rates ||
-        typeof data.rates !== 'object'
+     if (
+  data?.success === false ||
+  typeof data?.base !== 'string' ||
+  data.base.toUpperCase() !== base ||
+  !data?.rates ||
+  typeof data.rates !== 'object'
+) {
       ) {
         throw new Error('Invalid exchange-rate API response');
       }
