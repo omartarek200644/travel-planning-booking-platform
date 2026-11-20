@@ -45,6 +45,30 @@ export class BudgetEntry {
 export const BudgetEntrySchema =
   SchemaFactory.createForClass(BudgetEntry);
 
+@Schema({ _id: true })
+export class TransportCost {
+  @Prop({ type: String, required: true, trim: true })
+  mode: string;
+
+  @Prop({ type: String, required: true, trim: true })
+  fromCity: string;
+
+  @Prop({ type: String, required: true, trim: true })
+  toCity: string;
+
+  @Prop({ type: Number, required: true, min: 0 })
+  amount: number;
+
+  @Prop({ type: String, required: true, uppercase: true, trim: true })
+  currency: string;
+
+  @Prop({ type: Number, required: true, min: 1 })
+  dayNumber: number;
+}
+
+export const TransportCostSchema =
+  SchemaFactory.createForClass(TransportCost);
+
 
 @Schema({ _id: true })
 export class ItineraryDay {
@@ -91,6 +115,9 @@ export class Itinerary {
 
   @Prop({ type: [ItineraryDaySchema], default: [] })
   days: ItineraryDay[];
+
+  @Prop({ type: [TransportCostSchema], default: [] })
+transportCosts: TransportCost[];
 }
 
 export const ItinerarySchema = SchemaFactory.createForClass(Itinerary);
