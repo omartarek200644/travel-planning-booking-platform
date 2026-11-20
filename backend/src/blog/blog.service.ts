@@ -62,6 +62,25 @@ export class BlogService {
       .populate('author', 'firstName lastName avatarUrl')
       .sort({ createdAt: -1 })
       .exec();
+    
+async getPost(postId: string) {
+  this.validateObjectId(postId);
+
+  const post = await this.postModel
+    .findOne({
+      _id: postId,
+      status: PostStatus.PUBLISHED,
+    })
+    .populate('author', 'firstName lastName avatarUrl')
+    .exec();
+
+  if (!post) {
+    throw new NotFoundException('Post not found');
+  }
+
+  return post;
+}
+
   }
 
   async getMyPosts(userId: string) {
