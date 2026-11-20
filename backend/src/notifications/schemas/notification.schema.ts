@@ -20,16 +20,33 @@ export enum NotificationType {
 
 @Schema({ timestamps: true, versionKey: false })
 export class Notification {
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'User',
+    required: true,
+    index: true,
+  })
   userId: Types.ObjectId;
 
-  @Prop({ type: String, enum: NotificationType, required: true })
+  @Prop({
+    type: String,
+    enum: NotificationType,
+    required: true,
+  })
   type: NotificationType;
 
-  @Prop({ required: true })
+  @Prop({
+    required: true,
+    trim: true,
+    minlength: 1,
+  })
   title: string;
 
-  @Prop({ required: true })
+  @Prop({
+    required: true,
+    trim: true,
+    minlength: 1,
+  })
   message: string;
 
   @Prop({ type: Object })
@@ -42,6 +59,11 @@ export class Notification {
   readAt: Date | null;
 }
 
-export const NotificationSchema = SchemaFactory.createForClass(Notification);
+export const NotificationSchema =
+  SchemaFactory.createForClass(Notification);
 
-NotificationSchema.index({ userId: 1, isRead: 1, createdAt: -1 });
+NotificationSchema.index({
+  userId: 1,
+  isRead: 1,
+  createdAt: -1,
+});
