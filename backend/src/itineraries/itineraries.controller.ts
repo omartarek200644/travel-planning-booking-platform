@@ -143,4 +143,23 @@ uploadActivityImage(
   );
 }
 
+@Delete(':id/days/:dayId/activities/:activityId/images/:imageName')
+@UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
+deleteActivityImage(
+  @Param('id') id: string,
+  @Param('dayId') dayId: string,
+  @Param('activityId') activityId: string,
+  @Param('imageName') imageName: string,
+  @CurrentUser('sub') userId: string,
+) {
+  return this.itineraries.deleteActivityImage(
+    id,
+    dayId,
+    activityId,
+    imageName,
+    userId,
+  );
+}
+
 }
