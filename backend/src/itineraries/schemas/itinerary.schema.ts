@@ -1,0 +1,48 @@
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, Types } from 'mongoose';
+
+export type ItineraryDocument = HydratedDocument<Itinerary>;
+
+@Schema({ _id: true })
+export class ItineraryDay {
+  @Prop({ required: true, min: 1 })
+  dayNumber: number;
+
+  @Prop({ required: true })
+  date: Date;
+
+  @Prop({ type: String, trim: true, default: '' })
+  city: string;
+}
+export const ItineraryDaySchema = SchemaFactory.createForClass(ItineraryDay);
+
+@Schema({ timestamps: true, versionKey: false })
+export class Itinerary {
+  @Prop({ required: true, trim: true, maxlength: 120 })
+  title: string;
+
+  @Prop({ type: String, trim: true, default: '' })
+  description: string;
+
+  @Prop({ type: Types.ObjectId, ref: 'User', required: true, index: true })
+  ownerId: Types.ObjectId;
+
+  @Prop({ type: String, required: true, trim: true, uppercase: true })
+  country: string;
+
+  @Prop({ required: true })
+  startDate: Date;
+
+  @Prop({ type: String, default: 'USD', uppercase: true, trim: true })
+  displayCurrency: string;
+
+  @Prop({ type: Boolean, default: false, index: true })
+  isPublic: boolean;
+
+  @Prop({ type: [ItineraryDaySchema], default: [] })
+  days: ItineraryDay[];
+}
+
+export const ItinerarySchema = SchemaFactory.createForClass(Itinerary);
+ItinerarySchema.index({ ownerId: 1, createdAt: -1 });
+ItinerarySchema.index({ isPublic: 1, createdAt: -1 });
