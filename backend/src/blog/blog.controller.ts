@@ -24,6 +24,10 @@ export class BlogController {
 getPublishedPosts() {
   return this.blogService.getPublishedPosts();
 }
+  @Get('search')
+searchPosts(@Query('q') q: string) {
+  return this.blogService.searchPosts(q);
+}
   @Get('my-posts')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
