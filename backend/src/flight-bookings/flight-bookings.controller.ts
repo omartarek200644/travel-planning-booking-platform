@@ -20,6 +20,12 @@ export class FlightBookingsController {
     return this.service.createHold(userId, dto);
   }
 
+  // FLT-25: grouped list of the user's bookings.
+  @Get()
+  list(@CurrentUser('sub') userId: string) {
+    return this.service.listForUser(userId);
+  }
+
   @Post(':id/pay')
   pay(@CurrentUser('sub') userId: string, @Param('id') id: string) {
     return this.service.startPayment(userId, id);
@@ -42,5 +48,21 @@ export class FlightBookingsController {
       'Content-Disposition': `attachment; filename="eticket-${id}.pdf"`,
     });
     res.end(pdf);
+  }
+
+  // FLT-26: the refund amount the user sees before confirming.
+  @Get(':id/cancel-preview')
+  cancelPreview(@CurrentUser('sub') userId: string, @Param('id') id: string) {
+    return this.service.cancelPreview(userId, id);
+  }
+
+  // FLT-26: cancel the booking. The body must include { "confirmRefund": true }.
+  @Post(':id/cancel')
+  cancel(
+    @CurrentUser('sub') userId: string,
+    @Param('id') id: string,
+    @Body() body: { confirmRefund?: boolean },
+  ) {
+    return this.service.cancelBooking(userId, id, body?.confirmRefund === true);
   }
 }

@@ -21,10 +21,8 @@ async function bootstrap() {
     prefix: '/uploads/',
   });
 
-  // Global prefix
   app.setGlobalPrefix('api');
 
-  // CORS for frontend integration
   app.enableCors({
     origin: process.env.FRONTEND_URL ?? 'http://localhost:3001',
     credentials: true,
@@ -32,7 +30,6 @@ async function bootstrap() {
     allowedHeaders: ['Content-Type', 'Authorization', 'Cookie'],
   });
 
-  // Global validation pipe
   app.useGlobalPipes(
     new NestValidationPipe({
       whitelist: true,
@@ -44,7 +41,6 @@ async function bootstrap() {
     }),
   );
 
-  // Session expiry guard
   const sessionExpiryGuard = app.get(SessionExpiryGuard);
   app.useGlobalGuards(sessionExpiryGuard);
 
@@ -54,7 +50,6 @@ async function bootstrap() {
   // Global exception filter
   app.useGlobalFilters(new HttpExceptionFilter());
 
-  // Swagger/OpenAPI documentation
   const config = new DocumentBuilder()
     .setTitle('Travel Planning & Booking Platform API')
     .setDescription('Backend API for Travel Planning and Booking Platform')
