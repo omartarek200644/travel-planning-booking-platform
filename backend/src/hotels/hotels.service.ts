@@ -7,10 +7,12 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+import { randomBytes } from 'crypto';
 
 import {
   CreateHotelDto,
   CreateRoomDto,
+  CreateHotelBookingDto,
   SearchHotelsDto,
   UpdateHotelDto,
   UpdateHotelPoliciesDto,
@@ -23,6 +25,10 @@ import {
   RoomAvailability,
   RoomAvailabilityDocument,
 } from './schemas/room-availability.schema';
+import {
+  HotelBooking,
+  HotelBookingDocument,
+} from './schemas/hotel-booking.schema';
 
 @Injectable()
 export class HotelsService {
@@ -35,6 +41,9 @@ export class HotelsService {
 
     @InjectModel(RoomAvailability.name)
     private readonly availabilityModel: Model<RoomAvailabilityDocument>,
+
+    @InjectModel(HotelBooking.name)
+    private readonly hotelBookingModel: Model<HotelBookingDocument>,
   ) {}
 
   private async getOwnedHotel(
@@ -43,7 +52,9 @@ export class HotelsService {
   ): Promise<HotelDocument> {
     const hotel = await this.hotelModel.findById(hotelId);
 
-    if (!hotel) throw new NotFoundException('Hotel not found');
+    if (!hotel) {
+      throw new NotFoundException('Hotel not found');
+    }
 
     if (hotel.moderatorId.toString() !== userId) {
       throw new ForbiddenException(
@@ -83,7 +94,9 @@ export class HotelsService {
   async getHotel(hotelId: string) {
     const hotel = await this.hotelModel.findById(hotelId);
 
-    if (!hotel) throw new NotFoundException('Hotel not found');
+    if (!hotel) {
+      throw new NotFoundException('Hotel not found');
+    }
 
     return hotel;
   }
@@ -144,7 +157,9 @@ export class HotelsService {
       hotelId,
     });
 
-    if (!room) throw new NotFoundException('Room not found');
+    if (!room) {
+      throw new NotFoundException('Room not found');
+    }
 
     Object.assign(room, dto);
 
@@ -194,7 +209,9 @@ export class HotelsService {
       hotelId,
     });
 
-    if (!room) throw new NotFoundException('Room not found');
+    if (!room) {
+      throw new NotFoundException('Room not found');
+    }
 
     const overlapping = await this.availabilityModel.findOne({
       hotelId: new Types.ObjectId(hotelId),
@@ -239,7 +256,9 @@ export class HotelsService {
     });
 
     if (!availability) {
-      throw new NotFoundException('Room availability record not found');
+      throw new NotFoundException(
+        'Room availability record not found',
+      );
     }
 
     const overlapping = await this.availabilityModel.findOne({
@@ -277,7 +296,9 @@ export class HotelsService {
     });
 
     if (result.deletedCount === 0) {
-      throw new NotFoundException('Room availability record not found');
+      throw new NotFoundException(
+        'Room availability record not found',
+      );
     }
 
     return { deleted: true };
@@ -330,7 +351,9 @@ export class HotelsService {
     }).lean();
 
     const availableRoomIds = new Set(
-      availabilityRecords.map((record) => record.roomId.toString()),
+      availabilityRecords.map((record) =>
+        record.roomId.toString(),
+      ),
     );
 
     const availableRooms = rooms.filter((room) =>
@@ -377,7 +400,8 @@ export class HotelsService {
       endDate: end,
       rooms: rooms.map((room) => {
         const available = availabilityRecords.some(
-          (record) => record.roomId.toString() === room._id.toString(),
+          (record) =>
+            record.roomId.toString() === room._id.toString(),
         );
 
         return {
@@ -470,7 +494,9 @@ export class HotelsService {
 
       const rooms = await this.roomModel.find(roomFilter).lean();
 
-      if (rooms.length === 0) continue;
+      if (rooms.length === 0) {
+        continue;
+      }
 
       const roomIds = rooms.map((room) => room._id);
 
@@ -482,14 +508,18 @@ export class HotelsService {
       }).lean();
 
       const availableRoomIds = new Set(
-        availableRecords.map((record) => record.roomId.toString()),
+        availableRecords.map((record) =>
+          record.roomId.toString(),
+        ),
       );
 
       const availableRooms = rooms.filter((room) =>
         availableRoomIds.has(room._id.toString()),
       );
 
-      if (availableRooms.length === 0) continue;
+      if (availableRooms.length === 0) {
+        continue;
+      }
 
       const lowestPrice = Math.min(
         ...availableRooms.map((room) => room.pricePerNight),
@@ -527,6 +557,7 @@ export class HotelsService {
 
     const totalResults = results.length;
     const totalPages = Math.ceil(totalResults / pageSize);
+
     const paginatedResults = results.slice(
       (currentPage - 1) * pageSize,
       currentPage * pageSize,
@@ -550,6 +581,200 @@ export class HotelsService {
         totalPages,
       },
       hotels: paginatedResults,
+    };
+  }
+
+  // HTL-16/18: Create a hotel booking
+  async createHotelBooking(
+    hotelId: string,
+    userId: string,
+    dto: CreateHotelBookingDto,
+  ) {
+    const hotel = await this.getHotel(hotelId);
+
+    if (!hotel.isActive) {
+      throw new BadRequestException('Hotel is not available');
+    }
+
+    const { start, end } = this.validateDateRange(
+      dto.checkInDate,
+      dto.checkOutDate,
+    );
+
+    if (!Number.isInteger(dto.guests) || dto.guests < 1) {
+      throw new BadRequestException('Guests must be at least 1.');
+    }
+
+    const requestedRoomIds = dto.rooms.map((room) => room.roomId);
+
+    if (new Set(requestedRoomIds).size !== requestedRoomIds.length) {
+      throw new BadRequestException(
+        'Each room type can only appear once in a booking.',
+      );
+    }
+
+    const rooms = await this.roomModel.find({
+      _id: {
+        $in: requestedRoomIds.map(
+          (id) => new Types.ObjectId(id),
+        ),
+      },
+      hotelId: new Types.ObjectId(hotelId),
+      isActive: true,
+    });
+
+    if (rooms.length !== requestedRoomIds.length) {
+      throw new NotFoundException(
+        'One or more rooms were not found or are inactive.',
+      );
+    }
+
+    const existingBookings = await this.hotelBookingModel.find({
+      hotelId: new Types.ObjectId(hotelId),
+      status: { $in: ['pending', 'confirmed'] },
+      checkInDate: { $lt: end },
+      checkOutDate: { $gt: start },
+    });
+
+    const nights = Math.ceil(
+      (end.getTime() - start.getTime()) /
+        (1000 * 60 * 60 * 24),
+    );
+
+    let totalCapacity = 0;
+    let totalPrice = 0;
+
+    const bookedRooms = [];
+
+    for (const requestedRoom of dto.rooms) {
+      const room = rooms.find(
+        (item) =>
+          item._id.toString() === requestedRoom.roomId,
+      );
+
+      if (!room) {
+        throw new NotFoundException('Room not found');
+      }
+
+      const availability = await this.availabilityModel.findOne({
+        hotelId: new Types.ObjectId(hotelId),
+        roomId: room._id,
+        startDate: { $lte: start },
+        endDate: { $gte: end },
+      });
+
+      if (!availability) {
+        throw new BadRequestException(
+          `Room "${room.name}" is not available for the selected dates.`,
+        );
+      }
+
+      const alreadyBooked = existingBookings.reduce(
+        (total, booking) => {
+          const matchingRoom = booking.rooms.find(
+            (item) =>
+              item.roomId.toString() === room._id.toString(),
+          );
+
+          return total + (matchingRoom?.quantity ?? 0);
+        },
+        0,
+      );
+
+      const remainingUnits = room.totalUnits - alreadyBooked;
+
+      if (requestedRoom.quantity > remainingUnits) {
+        throw new BadRequestException(
+          `Not enough units available for room "${room.name}".`,
+        );
+      }
+
+      totalCapacity += room.capacity * requestedRoom.quantity;
+
+      totalPrice +=
+        room.pricePerNight *
+        requestedRoom.quantity *
+        nights;
+
+      bookedRooms.push({
+        roomId: room._id,
+        quantity: requestedRoom.quantity,
+        pricePerNight: room.pricePerNight,
+      });
+    }
+
+    if (totalCapacity < dto.guests) {
+      throw new BadRequestException(
+        'The selected rooms do not have enough capacity for all guests.',
+      );
+    }
+
+    const bookingReference =
+      `HTL-${Date.now()}-${randomBytes(3).toString('hex').toUpperCase()}`;
+
+    return this.hotelBookingModel.create({
+      userId: new Types.ObjectId(userId),
+      hotelId: new Types.ObjectId(hotelId),
+      rooms: bookedRooms,
+      checkInDate: start,
+      checkOutDate: end,
+      guests: dto.guests,
+      totalPrice,
+      status: 'pending',
+      bookingReference,
+    });
+  }
+
+  // HTL-20: Get a user's hotel bookings
+  async getMyHotelBookings(userId: string) {
+    return this.hotelBookingModel
+      .find({ userId: new Types.ObjectId(userId) })
+      .populate('hotelId')
+      .sort({ createdAt: -1 });
+  }
+
+  // HTL-22: Get reservations for the moderator's hotel
+  async getHotelReservations(
+    hotelId: string,
+    userId: string,
+  ) {
+    await this.getOwnedHotel(hotelId, userId);
+
+    return this.hotelBookingModel
+      .find({ hotelId: new Types.ObjectId(hotelId) })
+      .populate('userId', 'name email')
+      .populate('rooms.roomId')
+      .sort({ createdAt: -1 });
+  }
+
+  // HTL-21: Cancel a user's hotel booking
+  async cancelHotelBooking(
+    bookingId: string,
+    userId: string,
+  ) {
+    const booking = await this.hotelBookingModel.findOne({
+      _id: bookingId,
+      userId: new Types.ObjectId(userId),
+    });
+
+    if (!booking) {
+      throw new NotFoundException('Hotel booking not found');
+    }
+
+    if (booking.status === 'cancelled') {
+      throw new BadRequestException(
+        'This booking has already been cancelled.',
+      );
+    }
+
+    booking.status = 'cancelled';
+
+    await booking.save();
+
+    return {
+      message: 'Hotel booking cancelled successfully',
+      bookingReference: booking.bookingReference,
+      status: booking.status,
     };
   }
 }
