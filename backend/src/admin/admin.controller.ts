@@ -1,5 +1,12 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiCookieAuth, ApiParam, ApiQuery } from '@nestjs/swagger';
+
+import {
+  Controller, Get, Post, Patch, Delete,
+  Body, Param, Query, UseGuards,
+} from '@nestjs/common';
+import {
+  ApiTags, ApiOperation, ApiResponse, ApiBearerAuth,
+  ApiCookieAuth, ApiParam, ApiQuery,
+} from '@nestjs/swagger';
 import { AdminService } from './admin.service';
 import { CreateModeratorDto } from './dto/create-moderator.dto';
 import { UpdateAccountStatusDto } from './dto/update-account-status.dto';
@@ -32,8 +39,12 @@ export class AdminController {
   @ApiResponse({ status: 201, description: 'Moderator created', type: UserResponseDto })
   @ApiResponse({ status: 400, description: 'Validation error or invalid provider ID' })
   @ApiResponse({ status: 409, description: 'Email already registered' })
-  async createModerator(@Body() createModeratorDto: CreateModeratorDto): Promise<UserResponseDto> {
-    const user = await this.adminService.createModerator(createModeratorDto);
+  async createModerator(
+    @Body() createModeratorDto: CreateModeratorDto,
+    @CurrentUser() admin: JwtPayload,
+  ): Promise<UserResponseDto> {
+    const user = await this.adminService.createModerator(createModeratorDto, admin.sub);
+
     return {
       id: user._id.toString(),
       email: user.email,
@@ -56,8 +67,19 @@ export class AdminController {
     @Query('limit') limit = 20,
     @Query('role') role?: UserRole,
     @Query('status') status?: UserStatus,
-  ): Promise<{ users: UserResponseDto[]; total: number; page: number; limit: number }> {
-    const result = await this.adminService.findAllAccounts(Number(page), Number(limit), role, status);
+  ): Promise<{
+    users: UserResponseDto[];
+    total: number;
+    page: number;
+    limit: number;
+  }> {
+    const result = await this.adminService.findAllAccounts(
+      Number(page),
+      Number(limit),
+      role,
+      status,
+    );
+
     return {
       ...result,
       users: result.users.map((user) => ({
@@ -82,7 +104,12 @@ export class AdminController {
     @Body() updateAccountStatusDto: UpdateAccountStatusDto,
     @CurrentUser() admin: JwtPayload,
   ): Promise<UserResponseDto> {
-    const user = await this.adminService.updateAccountStatus(userId, updateAccountStatusDto, admin.sub);
+    const user = await this.adminService.updateAccountStatus(
+      userId,
+      updateAccountStatusDto,
+      admin.sub,
+    );
+
     return {
       id: user._id.toString(),
       email: user.email,
@@ -108,6 +135,7 @@ export class AdminController {
       { status: UserStatus.ACTIVE },
       admin.sub,
     );
+
     return {
       id: user._id.toString(),
       email: user.email,
@@ -120,7 +148,7 @@ export class AdminController {
 
   @Patch('providers/:type/:id/deactivate')
   @ApiOperation({ summary: 'Deactivate a hotel or airline provider' })
-  @ApiParam({ name: 'type', enum: ProviderType, description: 'Provider type (hotel or airline)' })
+  @ApiParam({ name: 'type', enum: ProviderType })
   @ApiParam({ name: 'id', description: 'Provider ID' })
   @ApiResponse({ status: 200, description: 'Provider deactivated' })
   @ApiResponse({ status: 400, description: 'Invalid provider ID' })
@@ -134,7 +162,7 @@ export class AdminController {
 
   @Patch('providers/:type/:id/reactivate')
   @ApiOperation({ summary: 'Reactivate a hotel or airline provider' })
-  @ApiParam({ name: 'type', enum: ProviderType, description: 'Provider type (hotel or airline)' })
+  @ApiParam({ name: 'type', enum: ProviderType })
   @ApiParam({ name: 'id', description: 'Provider ID' })
   @ApiResponse({ status: 200, description: 'Provider reactivated' })
   @ApiResponse({ status: 400, description: 'Invalid provider ID' })
@@ -185,7 +213,7 @@ export class AdminController {
 
   @Delete('content/:type/:id')
   @ApiOperation({ summary: 'Delete inappropriate content' })
-  @ApiParam({ name: 'type', description: 'Content type (post, comment, etc.)' })
+  @ApiParam({ name: 'type', description: 'Content type' })
   @ApiParam({ name: 'id', description: 'Content ID' })
   @ApiResponse({ status: 200, description: 'Content deleted' })
   @ApiResponse({ status: 404, description: 'Content not found' })
