@@ -416,51 +416,65 @@ async deleteBudget(
   throw new NotFoundException('Budget entry not found');
 }
 
+
 async getBudgetSummary(id: string, userId: string) {
   const itinerary = await this.findOwnedDocument(id, userId);
 
-  const categories: Record<string, number> = {
-    food: 0,
-    accommodation: 0,
-    local_transportation: 0,
-    activities: 0,
-  };
-
+  const categories: Record<string, Record<string, number>> = {};
   const dailyTotals = itinerary.days.map((day: any) => {
-    let total = 0;
+    const dailyCategories: Record<string, number> = {};
+    
+    const addAmount = (category: string, currency: string, amount: number) => {
+      if (!categories[category]) {
+        categories[category] = {};
+      }
+
+      categories[category][currency] =
+        (categories[category][currency] || 0) + amount;
+
+      dailyCategories[currency] =
+        (dailyCategories[currency] || 0) + amount;
+    };
 
     for (const budget of day.budgets || []) {
-      const amount = Number(budget.amount) || 0;
-      categories[budget.category] =
-        (categories[budget.category] || 0) + amount;
-      total += amount;
+      addAmount(
+        budget.category,
+        (budget.currency || itinerary.displayCurrency).toUpperCase(),
+        Number(budget.amount) || 0,
+      );
     }
 
     for (const activity of day.activities || []) {
-      const amount = Number(activity.cost) || 0;
-      categories.activities += amount;
-      total += amount;
+      addAmount(
+        'activities',
+        itinerary.displayCurrency.toUpperCase(),
+        Number(activity.cost) || 0,
+      );
     }
 
     return {
       dayNumber: day.dayNumber,
       date: day.date,
       city: day.city,
-      total,
+      totalsByCurrency: dailyCategories,
     };
   });
 
-  const total = Object.values(categories).reduce(
-    (sum, amount) => sum + amount,
-    0,
-  );
+  const totalByCurrency: Record<string, number> = {};
+
+  for (const category of Object.values(categories)) {
+    for (const [currency, amount] of Object.entries(category)) {
+      totalByCurrency[currency] =
+        (totalByCurrency[currency] || 0) + amount;
+    }
+  }
 
   return {
-    currency: itinerary.displayCurrency,
+    displayCurrency: itinerary.displayCurrency,
     categories,
     dailyTotals,
-    total,
+    totalByCurrency,
+    note: 'Amounts are grouped by currency. Currency conversion will be applied when exchange rates are implemented.',
   };
 }
 
-}
