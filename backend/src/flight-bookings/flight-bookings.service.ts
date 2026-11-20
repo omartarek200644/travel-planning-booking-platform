@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -18,6 +19,7 @@ import { BOOKING_POLICIES } from '../bookings/config/policies';
 import { PolicyAcceptance, PolicyAcceptanceDocument } from '../bookings/schemas/policy-acceptance.schema';
 import { buildETicketPdf } from './eticket';
 import { groupBookings } from './booking-list';
+import { quoteCancellation } from './cancellation';
 
 const HOLD_MINUTES = 10;
 const EXPIRY_CHECK_MS = 60_000;
@@ -205,6 +207,116 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
         passportNumber: p.passportNumber,
       })),
     });
+  }
+
+  // FLT-26: show the refund amount before the user confirms the cancellation.
+  async cancelPreview(userId: string, bookingId: string) {
+    const booking = await this.findOwnedBooking(userId, bookingId);
+    const quote = await this.buildCancelQuote(booking);
+    return {
+      bookingId,
+      reference: booking.reference,
+      totalPrice: booking.totalPrice,
+      ...quote,
+    };
+  }
+
+  // FLT-26 + PAY-03: cancel a confirmed booking, return its seats and request the refund.
+  async cancelBooking(userId: string, bookingId: string, confirmRefund: boolean) {
+    if (!confirmRefund) {
+      throw new BadRequestException('Confirm the refund amount before cancelling');
+    }
+
+    const booking = await this.findOwnedBooking(userId, bookingId);
+    const quote = await this.buildCancelQuote(booking);
+
+    // Atomic: only one request can move the booking from CONFIRMED to CANCELLED.
+    const update: Record<string, unknown> = {
+      status: 'CANCELLED',
+      cancelledAt: new Date(),
+      refundPercent: quote.refundPercent,
+      refundAmount: quote.refundAmount,
+    };
+    if (quote.refundAmount > 0) {
+      update.refundStatus = 'PENDING';
+    }
+
+    const cancelled = await this.bookings
+      .findOneAndUpdate({ _id: booking._id, status: 'CONFIRMED' }, { $set: update }, { new: true })
+      .exec();
+    if (!cancelled) {
+      throw new ConflictException('This booking is no longer confirmed');
+    }
+
+    await this.restoreSeats(booking.flightId, booking.cabinClass, booking.seats);
+
+    if (quote.refundAmount > 0 && booking.paymentIntentId) {
+      await this.issueRefund(booking._id, booking.paymentIntentId, quote.refundAmount);
+    }
+
+    const final = await this.bookings.findById(booking._id).lean();
+    return {
+      bookingId,
+      status: final?.status,
+      refundPercent: final?.refundPercent ?? 0,
+      refundAmount: final?.refundAmount ?? 0,
+      refundStatus: final?.refundStatus ?? null,
+      refundId: final?.refundId ?? null,
+    };
+  }
+
+  // Shared by the preview and the cancel: checks the status, departure and tiers.
+  private async buildCancelQuote(booking: FlightBookingDocument) {
+    if (booking.status !== 'CONFIRMED') {
+      throw new ConflictException('Only confirmed bookings can be cancelled');
+    }
+
+    const flight = await this.flights
+      .findById(booking.flightId, { departureAt: 1, cancellationTiers: 1 })
+      .lean();
+
+    const quote = quoteCancellation({
+      tiers: flight?.cancellationTiers ?? [],
+      departureAt: flight?.departureAt ?? null,
+      totalPrice: booking.totalPrice,
+      now: new Date(),
+    });
+
+    if (!quote.cancellable) {
+      throw new ConflictException(
+        'This flight has already departed or has no departure time, so it cannot be cancelled',
+      );
+    }
+    return quote;
+  }
+
+  // PAY-03: ask Stripe for the refund and record its status on the booking.
+  // If Stripe fails, the booking stays cancelled and the refund is marked FAILED.
+  private async issueRefund(
+    bookingId: Types.ObjectId,
+    paymentIntentId: string,
+    refundAmount: number,
+  ): Promise<void> {
+    try {
+      const refund = await this.payments.createRefund(
+        paymentIntentId,
+        Math.round(refundAmount * 100),
+        `refund-${bookingId.toString()}`,
+      );
+      const refundStatus =
+        refund.status === 'succeeded'
+          ? 'REFUNDED'
+          : refund.status === 'failed' || refund.status === 'canceled'
+            ? 'FAILED'
+            : 'PENDING';
+      await this.bookings.updateOne(
+        { _id: bookingId },
+        { $set: { refundId: refund.id, refundStatus } },
+      );
+    } catch (err) {
+      this.logger.error(`Refund failed for booking ${bookingId.toString()}`, err as Error);
+      await this.bookings.updateOne({ _id: bookingId }, { $set: { refundStatus: 'FAILED' } });
+    }
   }
 
   // PAY-02: every required flight policy must be accepted for this booking and user.
