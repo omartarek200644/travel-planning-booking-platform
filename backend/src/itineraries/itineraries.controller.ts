@@ -20,6 +20,7 @@ import { CreateDayDto } from './dto/create-day.dto';
 import { UpdateDayDto } from './dto/update-day.dto';
 import { ReorderDaysDto } from './dto/reorder-days.dto';
 import { CreateActivityDto, UpdateActivityDto } from './dto/activity.dto';
+import { CreateBudgetDto, UpdateBudgetDto } from './dto/budget.dto';
 import { ItinerariesService } from './itineraries.service';
 import { FileInterceptor } from '@nestjs/platform-express';
 
@@ -158,6 +159,50 @@ deleteActivityImage(
     dayId,
     activityId,
     imageName,
+    userId,
+  );
+}
+
+@Post(':id/days/:dayId/budgets')
+@UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
+addBudget(
+  @Param('id') id: string,
+  @Param('dayId') dayId: string,
+  @CurrentUser('sub') userId: string,
+  @Body() dto: CreateBudgetDto,
+) {
+  return this.itineraries.addBudget(id, dayId, userId, dto);
+}
+
+@Patch(':id/budgets/:budgetId')
+@UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
+updateBudget(
+  @Param('id') id: string,
+  @Param('budgetId') budgetId: string,
+  @CurrentUser('sub') userId: string,
+  @Body() dto: UpdateBudgetDto,
+) {
+  return this.itineraries.updateBudget(
+    id,
+    budgetId,
+    userId,
+    dto,
+  );
+}
+
+@Delete(':id/budgets/:budgetId')
+@UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
+deleteBudget(
+  @Param('id') id: string,
+  @Param('budgetId') budgetId: string,
+  @CurrentUser('sub') userId: string,
+) {
+  return this.itineraries.deleteBudget(
+    id,
+    budgetId,
     userId,
   );
 }
