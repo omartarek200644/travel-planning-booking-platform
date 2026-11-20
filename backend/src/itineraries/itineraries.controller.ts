@@ -1,4 +1,16 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+  UseInterceptors,
+  UploadedFile,
+  BadRequestException,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -9,6 +21,7 @@ import { UpdateDayDto } from './dto/update-day.dto';
 import { ReorderDaysDto } from './dto/reorder-days.dto';
 import { CreateActivityDto, UpdateActivityDto } from './dto/activity.dto';
 import { ItinerariesService } from './itineraries.service';
+import { FileInterceptor } from '@nestjs/platform-express';
 
 @ApiTags('Itineraries')
 @Controller('itineraries')
@@ -88,4 +101,46 @@ deleteActivity(
     userId,
   );
 }
+
+@Post(':id/days/:dayId/activities/:activityId/images')
+@UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
+@UseInterceptors(
+  FileInterceptor('image', {
+    dest: 'uploads/',
+    limits: { fileSize: 5 * 1024 * 1024 },
+    fileFilter: (req, file, callback) => {
+      const allowedTypes = ['image/jpeg', 'image/png'];
+
+      if (!allowedTypes.includes(file.mimetype)) {
+        return callback(
+          new BadRequestException('Only JPG and PNG images are allowed'),
+          false,
+        );
+      }
+
+      callback(null, true);
+    },
+  }),
+)
+uploadActivityImage(
+  @Param('id') id: string,
+  @Param('dayId') dayId: string,
+  @Param('activityId') activityId: string,
+  @CurrentUser('sub') userId: string,
+  @UploadedFile() file: Express.Multer.File,
+) {
+  if (!file) {
+    throw new BadRequestException('An image file is required');
+  }
+
+  return this.itineraries.addActivityImage(
+    id,
+    dayId,
+    activityId,
+    userId,
+    `/uploads/${file.filename}`,
+  );
+}
+
 }
