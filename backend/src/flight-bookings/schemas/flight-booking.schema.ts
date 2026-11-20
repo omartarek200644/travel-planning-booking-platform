@@ -56,6 +56,9 @@ export class FlightBooking {
 
   @Prop({ required: true })
   expiresAt!: Date;
+
+  @Prop({ type: String, index: true, sparse: true })
+  paymentIntentId?: string;
 }
 
 export const FlightBookingSchema = SchemaFactory.createForClass(FlightBooking);
