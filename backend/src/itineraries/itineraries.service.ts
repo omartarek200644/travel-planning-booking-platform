@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import { Itinerary, ItineraryDocument } from './schemas/itinerary.schema';
+import { City } from '../reference-data/schemas/city.schema';
 import { CreateItineraryDto } from './dto/create-itinerary.dto';
 import { UpdateItineraryDto } from './dto/update-itinerary.dto';
 import { CreateDayDto } from './dto/create-day.dto';
@@ -9,7 +10,10 @@ import { UpdateDayDto } from './dto/update-day.dto';
 
 @Injectable()
 export class ItinerariesService {
-  constructor(@InjectModel(Itinerary.name) private readonly model: Model<ItineraryDocument>) {}
+  constructor(
+    @InjectModel(Itinerary.name) private readonly model: Model<ItineraryDocument>,
+    @InjectModel(City.name) private readonly cityModel: Model<City>,
+  ) {}
 
   private async findOwnedDocument(id: string, userId: string) {
     if (!isValidObjectId(id)) throw new NotFoundException('Itinerary not found');
@@ -62,12 +66,23 @@ export class ItinerariesService {
     return itinerary.save();
   }
 
+  private async validateCity(cityName: string): Promise<string> {
+    const normalized = cityName?.trim();
+    if (!normalized) throw new BadRequestException('A city must be selected for every itinerary day');
+    const city = await this.cityModel.findOne({ name: { $regex: `^${normalized.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' } }).lean();
+    if (!city) throw new BadRequestException('Please select a city from the predefined city list');
+    return city.name;
+  }
+
   async addDay(id: string, userId: string, dto: CreateDayDto) {
     const itinerary = await this.findOwnedDocument(id, userId);
+    if (itinerary.days.length >= 60) throw new BadRequestException('An itinerary cannot contain more than 60 days');
+    const city = await this.validateCity(dto.city);
     itinerary.days.push({
       dayNumber: itinerary.days.length + 1,
       date: this.dateForDay(itinerary.startDate, itinerary.days.length),
-      city: dto.city?.trim() ?? '',
+      city,
+      notes: dto.notes?.trim() ?? '',
     } as any);
     return itinerary.save();
   }
@@ -77,7 +92,8 @@ export class ItinerariesService {
     if (!isValidObjectId(dayId)) throw new NotFoundException('Itinerary day not found');
     const day = itinerary.days.find((item: any) => item._id?.toString() === dayId);
     if (!day) throw new NotFoundException('Itinerary day not found');
-    if (dto.city !== undefined) day.city = dto.city.trim();
+    if (dto.city !== undefined) day.city = await this.validateCity(dto.city);
+    if (dto.notes !== undefined) day.notes = dto.notes.trim();
     return itinerary.save();
   }
 
