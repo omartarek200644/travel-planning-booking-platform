@@ -27,6 +27,18 @@ export class PaymentsService {
     });
   }
 
+  retrieveIntent(id: string): Promise<Stripe.PaymentIntent> {
+    return this.stripe.paymentIntents.retrieve(id);
+  }
+
+  async cancelIntent(id: string): Promise<void> {
+    try {
+      await this.stripe.paymentIntents.cancel(id);
+    } catch {
+      this.logger.warn(`Could not cancel PaymentIntent ${id} (already finished or missing)`);
+    }
+  }
+
   async handleWebhook(rawBody: Buffer | undefined, signature: string) {
     if (!rawBody || !signature) {
       throw new BadRequestException('Missing body or signature');
