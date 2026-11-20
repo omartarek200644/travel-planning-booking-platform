@@ -65,6 +65,8 @@ export class PaymentsService {
 
     if (event.type === 'payment_intent.succeeded') {
       await this.confirmBooking(event.data.object as Stripe.PaymentIntent);
+    } else if (event.type === 'refund.updated') {
+      await this.syncRefund(event.data.object as Stripe.Refund);
     }
     return { received: true, type: event.type };
   }
@@ -104,6 +106,39 @@ export class PaymentsService {
       });
     } catch (err) {
       this.logger.error(`Could not create notification for booking ${booking._id}`, err);
+    }
+  }
+
+  // PAY-03: Stripe reports the refund result. Update the booking's refund status.
+  // The user is notified only on the first change to REFUNDED, so repeated events don't send duplicates.
+  private async syncRefund(refund: Stripe.Refund): Promise<void> {
+    if (refund.status !== 'succeeded' && refund.status !== 'failed' && refund.status !== 'canceled') {
+      return; // still pending, nothing to record yet
+    }
+    const refundStatus = refund.status === 'succeeded' ? 'REFUNDED' : 'FAILED';
+
+    const booking = await this.bookingModel
+      .findOneAndUpdate(
+        { refundId: refund.id, refundStatus: { $ne: refundStatus } },
+        { $set: { refundStatus } },
+        { new: true },
+      )
+      .exec();
+
+    if (!booking || refundStatus !== 'REFUNDED') {
+      return; // already recorded, or the refund failed (no notification yet)
+    }
+
+    try {
+      await this.notifications.create({
+        userId: booking.userId,
+        type: NotificationType.REFUND_ISSUED,
+        title: 'Refund processed',
+        message: `A refund of ${booking.refundAmount} has been issued for booking ${booking.reference ?? booking._id.toString()}.`,
+        data: { bookingId: booking._id.toString(), refundId: refund.id, amount: booking.refundAmount },
+      });
+    } catch (err) {
+      this.logger.error(`Could not create refund notification for booking ${booking._id}`, err);
     }
   }
 }
