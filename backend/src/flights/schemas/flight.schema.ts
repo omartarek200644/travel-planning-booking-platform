@@ -1,7 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import type { HydratedDocument } from 'mongoose';
 
-// Owned by Member 3. Fields added for FLT-04, FLT-08, FLT-19 and FLT-22.
+// Owned by Member 3. Fields added for FLT-04, FLT-08, FLT-19, FLT-22 and FLT-25.
 export type FlightDocument = HydratedDocument<Flight>;
 
 @Schema()
@@ -27,6 +27,9 @@ export const CabinSchema = SchemaFactory.createForClass(Cabin);
 export class Flight {
   @Prop({ required: true })
   flightNumber!: string;
+
+  @Prop()
+  departureAt?: Date;
 
   @Prop({ required: true, min: 0 })
   extraBagPrice!: number;
