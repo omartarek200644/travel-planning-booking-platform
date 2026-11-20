@@ -21,10 +21,9 @@ export class UserResponseDto {
   fullName: string;
 }
 
+// ACC-19: No accessToken in response body - tokens are in httpOnly cookies only
+// This DTO is for Swagger documentation; actual response only returns user
 export class AuthResponseDto {
   @ApiProperty({ type: UserResponseDto })
   user: UserResponseDto;
-
-  @ApiProperty({ example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...' })
-  accessToken: string;
 }

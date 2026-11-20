@@ -1,4 +1,4 @@
-import { IsEmail, IsString, IsEnum, IsOptional, MinLength, MaxLength } from 'class-validator';
+import { IsEmail, IsString, IsEnum, IsOptional, MinLength, MaxLength, Matches } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ProviderType } from '../schemas/moderator-assignment.schema';
 
@@ -7,9 +7,13 @@ export class CreateModeratorDto {
   @IsEmail()
   email: string;
 
-  @ApiProperty({ example: 'SecurePass123', description: 'Initial password' })
+  @ApiProperty({ example: 'SecurePass123', description: 'Initial password (min 8 chars, at least 1 letter and 1 number)' })
   @IsString()
   @MinLength(8)
+  @MaxLength(50)
+  @Matches(/^(?=.*[A-Za-z])(?=.*\d)/, {
+    message: 'Password must contain at least 1 letter and 1 number',
+  })
   password: string;
 
   @ApiProperty({ example: 'Jane', description: 'First name' })

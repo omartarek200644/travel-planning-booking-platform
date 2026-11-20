@@ -1,4 +1,4 @@
-import { IsEmail, IsString, MinLength, MaxLength, Matches } from 'class-validator';
+import { IsEmail, IsString, MinLength, MaxLength, Matches, IsBoolean } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
 export class RegisterDto {
@@ -6,12 +6,12 @@ export class RegisterDto {
   @IsEmail()
   email: string;
 
-  @ApiProperty({ example: 'SecurePass123', description: 'Password (min 8 chars, 1 uppercase, 1 lowercase, 1 number)' })
+  @ApiProperty({ example: 'SecurePass123', description: 'Password (min 8 chars, at least 1 letter and 1 number)' })
   @IsString()
   @MinLength(8)
   @MaxLength(50)
-  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/, {
-    message: 'Password must contain at least 1 uppercase letter, 1 lowercase letter, and 1 number',
+  @Matches(/^(?=.*[A-Za-z])(?=.*\d)/, {
+    message: 'Password must contain at least 1 letter and 1 number',
   })
   password: string;
 
@@ -26,4 +26,9 @@ export class RegisterDto {
   @MinLength(1)
   @MaxLength(50)
   lastName: string;
+
+  // ACC-01: Mandatory terms and privacy consent
+  @ApiProperty({ example: true, description: 'Terms and privacy policy acceptance (required)' })
+  @IsBoolean()
+  termsAccepted: boolean;
 }
