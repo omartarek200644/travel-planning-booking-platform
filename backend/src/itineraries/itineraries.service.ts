@@ -60,10 +60,63 @@ async findPublic(search?: string) {
   const filter: any = { isPublic: true };
 
   if (search?.trim()) {
-    const searchRegex = new RegExp(
-      search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
-      'i',
-    );
+    casync clone(id: string, userId: string) {
+  if (!isValidObjectId(id)) {
+    throw new NotFoundException('Itinerary not found');
+  }
+
+  const original = await this.model.findOne({
+    _id: id,
+    isPublic: true,
+  }).lean();
+
+  if (!original) {
+    throw new NotFoundException('Public itinerary not found');
+  }
+
+  const {
+    _id,
+    ownerId,
+    createdAt,
+    updatedAt,
+    __v,
+    ...itineraryData
+  } = original as any;
+
+  const clonedData = {
+    ...itineraryData,
+    ownerId: new Types.ObjectId(userId),
+    isPublic: false,
+    clonedFrom: _id,
+    days: (itineraryData.days || []).map((day: any) => {
+      const { _id: dayId, ...dayData } = day;
+
+      return {
+        ...dayData,
+        activities: (dayData.activities || []).map(
+          (activity: any) => {
+            const { _id: activityId, ...activityData } = activity;
+            return activityData;
+          },
+        ),
+        budgets: (dayData.budgets || []).map(
+          (budget: any) => {
+            const { _id: budgetId, ...budgetData } = budget;
+            return budgetData;
+          },
+        ),
+      };
+    }),
+    transportCosts: (itineraryData.transportCosts || []).map(
+      (transport: any) => {
+        const { _id: transportId, ...transportData } = transport;
+        return transportData;
+      },
+    ),
+  };
+
+  return this.model.create(clonedData);
+}
 
     filter.$or = [
       { title: searchRegex },
