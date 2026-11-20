@@ -1,3 +1,4 @@
+import { HotelsService } from '../hotels/hotels.service';
 import { ExchangeRateService } from './exchange-rate.service';
 import { unlink } from 'fs/promises';
 import { basename, join } from 'path';
@@ -19,7 +20,7 @@ export class ItinerariesService {
   constructor(
   @InjectModel(Itinerary.name)
   private readonly model: Model<ItineraryDocument>,
-
+private readonly hotelsService: HotelsService,
   @InjectModel(City.name)
   private readonly cityModel: Model<City>,
 
