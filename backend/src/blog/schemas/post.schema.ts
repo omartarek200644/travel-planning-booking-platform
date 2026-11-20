@@ -1,3 +1,4 @@
+
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types } from 'mongoose';
 
@@ -10,10 +11,17 @@ export enum PostStatus {
 
 @Schema({ timestamps: true, versionKey: false })
 export class Post {
-  @Prop({ required: true, trim: true, maxlength: 150 })
+  @Prop({
+    required: true,
+    trim: true,
+    maxlength: 150,
+  })
   title: string;
 
-  @Prop({ required: true, trim: true })
+  @Prop({
+    required: true,
+    trim: true,
+  })
   content: string;
 
   @Prop({
@@ -32,19 +40,49 @@ export class Post {
   })
   author: Types.ObjectId;
 
-  @Prop({ type: [String], default: [] })
+  @Prop({
+    type: [String],
+    default: [],
+    validate: {
+      validator: (tags: string[]) =>
+        tags.length <= 5 &&
+        tags.every(
+          (tag) =>
+            typeof tag === 'string' &&
+            tag.trim().length > 0 &&
+            tag.trim().length <= 30,
+        ),
+      message:
+        'A post can have at most 5 non-empty tags, each up to 30 characters',
+    },
+  })
   tags: string[];
 
-  @Prop({ type: [String], default: [] })
+  @Prop({
+    type: [String],
+    default: [],
+  })
   images: string[];
 
-  @Prop({ type: [Types.ObjectId], ref: 'User', default: [] })
+  @Prop({
+    type: [Types.ObjectId],
+    ref: 'User',
+    default: [],
+    validate: {
+      validator: (likes: Types.ObjectId[]) =>
+        new Set(likes.map((id) => id.toString())).size ===
+        likes.length,
+      message: 'A user can only like a post once',
+    },
+  })
   likes: Types.ObjectId[];
 }
 
 export const PostSchema = SchemaFactory.createForClass(Post);
 
+// Indexes for browsing and retrieving posts
 PostSchema.index({ status: 1, createdAt: -1 });
 PostSchema.index({ author: 1, createdAt: -1 });
-PostSchema.index({ title: 'text', tags: 'text' });
 
+// Text search index
+PostSchema.index({ title: 'text', tags: 'text' });
