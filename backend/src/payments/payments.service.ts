@@ -72,7 +72,7 @@ export class PaymentsService {
       const booking = await this.bookingModel
         .findOneAndUpdate(
           { _id: bookingId, refundStatus: { $ne: refundStatus } },
-          { $set: { refundId: refund.id, refundStatus } },
+          { $set: { refundId: refund.id, refundStatus, refundAmount } },
           { new: true },
         )
         .exec();
@@ -127,8 +127,8 @@ export class PaymentsService {
       .exec();
 
     if (!booking) {
-      // Paid after the hold expired (or already processed). Needs a refund (PAY-03).
-      this.logger.error(`Payment ${intent.id} succeeded but no pending booking was confirmed`);
+      // The hold expired before the payment finished. Refund it so the customer isn't charged.
+      await this.refundExpired(intent.id);
       return;
     }
 
@@ -144,6 +144,28 @@ export class PaymentsService {
     } catch (err) {
       this.logger.error(`Could not create notification for booking ${booking._id}`, err);
     }
+  }
+
+  // Payment arrived after the hold expired: refund the full amount and keep the booking Expired.
+  // The refund key is per booking, so a repeated webhook doesn't refund twice.
+  private async refundExpired(paymentIntentId: string): Promise<void> {
+    const expired = await this.bookingModel
+      .findOne({ paymentIntentId, status: 'EXPIRED' })
+      .lean();
+
+    if (!expired) {
+      this.logger.error(`Payment ${paymentIntentId} succeeded but no matching booking was found`);
+      return;
+    }
+
+    this.logger.warn(
+      `Payment ${paymentIntentId} arrived after the hold expired. Refunding booking ${expired._id.toString()}`,
+    );
+    await this.bookingModel.updateOne(
+      { _id: expired._id },
+      { $set: { refundPercent: 100, refundAmount: expired.totalPrice } },
+    );
+    await this.refundBooking(expired._id, paymentIntentId, expired.totalPrice);
   }
 
   // PAY-03: Stripe reports the refund result. Update the booking's refund status.
