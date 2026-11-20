@@ -29,7 +29,7 @@ import { FlightBookingsModule } from './flight-bookings/flight-bookings.module';
     AdminModule,
     AuthModule,
     HotelsModule,
-    ReferenceDataModule, 
+    ReferenceDataModule,
     BookingsModule,
     FlightBookingsModule,
   ],

@@ -9,10 +9,11 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Flight, FlightDocument } from '../flights/schemas/flight.schema';
-import { SeatHold, SeatHoldDocument } from './schemas/seat-hold.schema';
+import { FlightBooking, FlightBookingDocument } from './schemas/flight-booking.schema';
 import { CreateHoldDto } from './dto/create-hold.dto';
+import { priceBooking } from './booking-pricing';
 
-const HOLD_MINUTES = 15;
+const HOLD_MINUTES = 10;
 const EXPIRY_CHECK_MS = 60_000;
 
 @Injectable()
@@ -22,7 +23,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     @InjectModel(Flight.name) private readonly flights: Model<FlightDocument>,
-    @InjectModel(SeatHold.name) private readonly holds: Model<SeatHoldDocument>,
+    @InjectModel(FlightBooking.name) private readonly bookings: Model<FlightBookingDocument>,
   ) {}
 
   onModuleInit() {
@@ -35,10 +36,32 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     clearInterval(this.expiryTimer);
   }
 
+  // FLT-21: booking summary, nothing is saved or held.
+  async summary(dto: CreateHoldDto) {
+    const flightId = new Types.ObjectId(dto.flightId);
+    const rules = await this.loadRules(flightId, dto.cabinClass);
+
+    if (rules.available < dto.seats) {
+      throw new ConflictException('Not enough seats available in this cabin');
+    }
+
+    const price = priceBooking(rules, dto.passengers, dto.seats);
+    return {
+      flightId: dto.flightId,
+      cabinClass: dto.cabinClass,
+      seats: dto.seats,
+      passengers: dto.passengers,
+      ...price,
+    };
+  }
+
+  // FLT-19 + FLT-22: take the seats and create a Pending Payment booking.
   async createHold(userId: string, dto: CreateHoldDto) {
     const flightId = new Types.ObjectId(dto.flightId);
+    const rules = await this.loadRules(flightId, dto.cabinClass);
+    const price = priceBooking(rules, dto.passengers, dto.seats);
 
-    // Atomic: decrement only if this cabin still has enough seats.
+    // Atomic: take the seats only if this cabin still has enough left.
     const result = await this.flights.updateOne(
       {
         _id: flightId,
@@ -46,24 +69,24 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       },
       { $inc: { 'cabins.$.available': -dto.seats } },
     );
-
     if (result.modifiedCount === 0) {
-      const exists = await this.flights.exists({ _id: flightId });
-      if (!exists) throw new NotFoundException('Flight not found');
       throw new ConflictException('Not enough seats available in this cabin');
     }
 
     try {
-      return await this.holds.create({
+      return await this.bookings.create({
         userId: new Types.ObjectId(userId),
         flightId,
         cabinClass: dto.cabinClass,
         seats: dto.seats,
-        status: 'held',
+        passengers: dto.passengers.map((p) => ({ ...p, dateOfBirth: new Date(p.dateOfBirth) })),
+        baggageFee: price.baggageFee,
+        totalPrice: price.total,
+        status: 'PENDING_PAYMENT',
         expiresAt: new Date(Date.now() + HOLD_MINUTES * 60_000),
       });
     } catch (err) {
-      // The hold wasn't recorded, so give the seats back.
+      // The booking wasn't saved, so give the seats back.
       await this.restoreSeats(flightId, dto.cabinClass, dto.seats);
       throw err;
     }
@@ -72,17 +95,37 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
   async releaseExpiredHolds(): Promise<number> {
     let released = 0;
     for (;;) {
-      // Claim one expired hold at a time, so two workers can't release the same hold twice.
-      const hold = await this.holds.findOneAndUpdate(
-        { status: 'held', expiresAt: { $lt: new Date() } },
-        { $set: { status: 'expired' } },
+      // Claim one expired booking at a time, so two workers can't release it twice.
+      const booking = await this.bookings.findOneAndUpdate(
+        { status: 'PENDING_PAYMENT', expiresAt: { $lt: new Date() } },
+        { $set: { status: 'EXPIRED' } },
         { new: false },
       );
-      if (!hold) break;
-      await this.restoreSeats(hold.flightId, hold.cabinClass, hold.seats);
+      if (!booking) break;
+      await this.restoreSeats(booking.flightId, booking.cabinClass, booking.seats);
       released++;
     }
     return released;
+  }
+
+  private async loadRules(flightId: Types.ObjectId, cabinClass: string) {
+    const flight = await this.flights
+      .findOne(
+        { _id: flightId, cabins: { $elemMatch: { cabinClass } } },
+        { extraBagPrice: 1, maxExtraBagsPerPassenger: 1, 'cabins.$': 1 },
+      )
+      .lean();
+    if (!flight) {
+      throw new NotFoundException('Flight or cabin not found');
+    }
+    const cabin = flight.cabins[0];
+    return {
+      cabinPrice: cabin.price,
+      maxBagWeightKg: cabin.maxBagWeightKg,
+      extraBagPrice: flight.extraBagPrice,
+      maxExtraBags: flight.maxExtraBagsPerPassenger,
+      available: cabin.available,
+    };
   }
 
   private restoreSeats(flightId: Types.ObjectId, cabinClass: string, seats: number) {
