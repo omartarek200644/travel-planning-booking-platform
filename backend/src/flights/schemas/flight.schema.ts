@@ -1,7 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import type { HydratedDocument } from 'mongoose';
 
-// Placeholder created for FLT-22. Member 3 should extend this file, not replace it.
+// Owned by Member 3. Fields added for FLT-04, FLT-08, FLT-19 and FLT-22.
 export type FlightDocument = HydratedDocument<Flight>;
 
 @Schema()
@@ -11,6 +11,15 @@ export class Cabin {
 
   @Prop({ required: true, min: 0 })
   available!: number;
+
+  @Prop({ required: true, min: 0 })
+  price!: number;
+
+  @Prop({ required: true, min: 0 })
+  freeBags!: number;
+
+  @Prop({ required: true, min: 1 })
+  maxBagWeightKg!: number;
 }
 export const CabinSchema = SchemaFactory.createForClass(Cabin);
 
@@ -18,6 +27,12 @@ export const CabinSchema = SchemaFactory.createForClass(Cabin);
 export class Flight {
   @Prop({ required: true })
   flightNumber!: string;
+
+  @Prop({ required: true, min: 0 })
+  extraBagPrice!: number;
+
+  @Prop({ required: true, min: 0 })
+  maxExtraBagsPerPassenger!: number;
 
   @Prop({ type: [CabinSchema], default: [] })
   cabins!: Cabin[];
