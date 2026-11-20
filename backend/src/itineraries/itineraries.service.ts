@@ -1,3 +1,6 @@
+import { AirportsService } from '../airports/airports.service';
+import { FlightsService } from '../flights/flights.service';
+import { SearchFlightsDto } from '../flights/dto/search-flights.dto';
 import { ExchangeRateService } from './exchange-rate.service';
 import { unlink } from 'fs/promises';
 import { basename, join } from 'path';
@@ -21,7 +24,8 @@ export class ItinerariesService {
   private readonly model: Model<ItineraryDocument>,
   @InjectModel(City.name)
   private readonly cityModel: Model<City>,
-
+private readonly airportsService: AirportsService,
+private readonly flightsService: FlightsService,
   private readonly exchangeRateService: ExchangeRateService,
 ) {}
   private async findOwnedDocument(id: string, userId: string) {
