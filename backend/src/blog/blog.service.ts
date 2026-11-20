@@ -144,6 +144,32 @@ async searchPosts(searchTerm: string) {
       .sort({ createdAt: -1 })
       .exec();
   }
+  // GET PUBLIC AUTHOR PROFILE
+async getAuthorProfile(authorId: string) {
+  this.validateObjectId(authorId);
+
+  const author = await this.userModel
+    .findById(authorId)
+    .select('firstName lastName avatarUrl')
+    .exec();
+
+  if (!author) {
+    throw new NotFoundException('Author not found');
+  }
+
+  const posts = await this.postModel
+    .find({
+      author: new Types.ObjectId(authorId),
+      status: PostStatus.PUBLISHED,
+    })
+    .sort({ createdAt: -1 })
+    .exec();
+
+  return {
+    author,
+    posts,
+  };
+}
 
   // UPDATE POST
   async updatePost(
