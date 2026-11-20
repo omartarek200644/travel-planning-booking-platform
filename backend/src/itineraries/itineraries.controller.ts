@@ -7,6 +7,7 @@ import { UpdateItineraryDto } from './dto/update-itinerary.dto';
 import { CreateDayDto } from './dto/create-day.dto';
 import { UpdateDayDto } from './dto/update-day.dto';
 import { ReorderDaysDto } from './dto/reorder-days.dto';
+import { CreateActivityDto, UpdateActivityDto } from './dto/activity.dto';
 import { ItinerariesService } from './itineraries.service';
 
 @ApiTags('Itineraries')
@@ -40,4 +41,51 @@ export class ItinerariesController {
 
   @Delete(':id/days/:dayId') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
   deleteDay(@Param('id') id: string, @Param('dayId') dayId: string, @CurrentUser('sub') userId: string) { return this.itineraries.deleteDay(id, dayId, userId); }
+@Post(':id/days/:dayId/activities')
+@UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
+addActivity(
+  @Param('id') id: string,
+  @Param('dayId') dayId: string,
+  @CurrentUser('sub') userId: string,
+  @Body() dto: CreateActivityDto,
+) {
+  return this.itineraries.addActivity(id, dayId, userId, dto);
+}
+
+@Patch(':id/days/:dayId/activities/:activityId')
+@UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
+updateActivity(
+  @Param('id') id: string,
+  @Param('dayId') dayId: string,
+  @Param('activityId') activityId: string,
+  @CurrentUser('sub') userId: string,
+  @Body() dto: UpdateActivityDto,
+) {
+  return this.itineraries.updateActivity(
+    id,
+    dayId,
+    activityId,
+    userId,
+    dto,
+  );
+}
+
+@Delete(':id/days/:dayId/activities/:activityId')
+@UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
+deleteActivity(
+  @Param('id') id: string,
+  @Param('dayId') dayId: string,
+  @Param('activityId') activityId: string,
+  @CurrentUser('sub') userId: string,
+) {
+  return this.itineraries.deleteActivity(
+    id,
+    dayId,
+    activityId,
+    userId,
+  );
+}
 }
