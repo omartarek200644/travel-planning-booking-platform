@@ -451,6 +451,15 @@ async getBudgetSummary(id: string, userId: string) {
         itinerary.displayCurrency.toUpperCase(),
         Number(activity.cost) || 0,
       );
+   for (const transport of itinerary.transportCosts || []) {
+  if (transport.dayNumber === day.dayNumber) {
+    addAmount(
+      'intercity_transportation',
+      (transport.currency || itinerary.displayCurrency).toUpperCase(),
+      Number(transport.amount) || 0,
+    );
+  }
+}
     }
 
     return {
