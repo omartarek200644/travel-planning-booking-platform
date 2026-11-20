@@ -15,6 +15,8 @@ import { FlightBooking, FlightBookingDocument } from './schemas/flight-booking.s
 import { CreateHoldDto } from './dto/create-hold.dto';
 import { priceBooking } from './booking-pricing';
 import { PaymentsService } from '../payments/payments.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { NotificationType } from '../notifications/schemas/notification.schema';
 import { BOOKING_POLICIES } from '../bookings/config/policies';
 import { PolicyAcceptance, PolicyAcceptanceDocument } from '../bookings/schemas/policy-acceptance.schema';
 import { buildETicketPdf } from './eticket';
@@ -36,6 +38,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     @InjectModel(PolicyAcceptance.name)
     private readonly acceptances: Model<PolicyAcceptanceDocument>,
     private readonly payments: PaymentsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   onModuleInit() {
@@ -254,6 +257,8 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       await this.issueRefund(booking._id, booking.paymentIntentId, quote.refundAmount);
     }
 
+    await this.notifyCancelled(cancelled);
+
     const final = await this.bookings.findById(booking._id).lean();
     return {
       bookingId,
@@ -263,6 +268,21 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       refundStatus: final?.refundStatus ?? null,
       refundId: final?.refundId ?? null,
     };
+  }
+
+  // FLT-26: tell the user their booking was cancelled. A failure here must not undo the cancel.
+  private async notifyCancelled(booking: FlightBookingDocument): Promise<void> {
+    try {
+      await this.notifications.create({
+        userId: booking.userId,
+        type: NotificationType.BOOKING_CANCELLED,
+        title: 'Booking cancelled',
+        message: `Your booking ${booking.reference ?? booking._id.toString()} has been cancelled.`,
+        data: { bookingId: booking._id.toString() },
+      });
+    } catch (err) {
+      this.logger.warn(`Could not create cancel notification for booking ${booking._id.toString()}`);
+    }
   }
 
   // Shared by the preview and the cancel: checks the status, departure and tiers.
