@@ -11,8 +11,11 @@ export class ItineraryDay {
   @Prop({ required: true })
   date: Date;
 
-  @Prop({ type: String, trim: true, default: '' })
+  @Prop({ type: String, required: true, trim: true })
   city: string;
+
+  @Prop({ type: String, trim: true, default: '', maxlength: 1000 })
+  notes: string;
 }
 export const ItineraryDaySchema = SchemaFactory.createForClass(ItineraryDay);
 
