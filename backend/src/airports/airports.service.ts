@@ -14,4 +14,15 @@ export class AirportsService {
   async findAll() {
     return this.airportModel.find().sort({ name: 1 });
   }
+async findByCity(city: string, country?: string) {
+  const filter: any = {
+    city: { $regex: `^${city.trim()}$`, $options: 'i' },
+  };
+
+  if (country) {
+    filter.country = { $regex: `^${country.trim()}$`, $options: 'i' };
+  }
+
+  return this.airportModel.find(filter).sort({ name: 1 });
+}
 }
