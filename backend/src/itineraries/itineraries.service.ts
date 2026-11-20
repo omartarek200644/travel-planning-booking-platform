@@ -9,6 +9,7 @@ import { CreateItineraryDto } from './dto/create-itinerary.dto';
 import { UpdateItineraryDto } from './dto/update-itinerary.dto';
 import { CreateActivityDto, UpdateActivityDto } from './dto/activity.dto';
 import { CreateBudgetDto, UpdateBudgetDto } from './dto/budget.dto';
+import { CreateTransportCostDto, UpdateTransportCostDto } from './dto/transport-cost.dto';
 import { CreateDayDto } from './dto/create-day.dto';
 import { UpdateDayDto } from './dto/update-day.dto';
 
@@ -476,5 +477,104 @@ async getBudgetSummary(id: string, userId: string) {
     totalByCurrency,
     note: 'Amounts are grouped by currency. Currency conversion will be applied when exchange rates are implemented.',
   };
+async addTransportCost(
+  id: string,
+  userId: string,
+  dto: CreateTransportCostDto,
+) {
+  const itinerary = await this.findOwnedDocument(id, userId);
+
+  if (dto.dayNumber > itinerary.days.length) {
+    throw new BadRequestException(
+      'Transport cost day must match an existing itinerary day',
+    );
+  }
+
+  const fromCity = await this.validateCity(dto.fromCity);
+  const toCity = await this.validateCity(dto.toCity);
+
+  if (fromCity === toCity) {
+    throw new BadRequestException(
+      'Departure and destination cities must be different',
+    );
+  }
+
+  itinerary.transportCosts.push({
+    ...dto,
+    fromCity,
+    toCity,
+    currency: dto.currency.toUpperCase(),
+  } as any);
+
+  return itinerary.save();
+}
+
+async updateTransportCost(
+  id: string,
+  transportCostId: string,
+  userId: string,
+  dto: UpdateTransportCostDto,
+) {
+  const itinerary = await this.findOwnedDocument(id, userId);
+
+  const transportCost = itinerary.transportCosts.find(
+    (item: any) => item._id.toString() === transportCostId,
+  );
+
+  if (!transportCost) {
+    throw new NotFoundException('Transport cost not found');
+  }
+
+  if (
+    dto.dayNumber !== undefined &&
+    dto.dayNumber > itinerary.days.length
+  ) {
+    throw new BadRequestException(
+      'Transport cost day must match an existing itinerary day',
+    );
+  }
+
+  const fromCity = dto.fromCity
+    ? await this.validateCity(dto.fromCity)
+    : transportCost.fromCity;
+
+  const toCity = dto.toCity
+    ? await this.validateCity(dto.toCity)
+    : transportCost.toCity;
+
+  if (fromCity === toCity) {
+    throw new BadRequestException(
+      'Departure and destination cities must be different',
+    );
+  }
+
+  Object.assign(transportCost, dto, { fromCity, toCity });
+
+  if (dto.currency) {
+    transportCost.currency = dto.currency.toUpperCase();
+  }
+
+  return itinerary.save();
+}
+
+async deleteTransportCost(
+  id: string,
+  transportCostId: string,
+  userId: string,
+) {
+  const itinerary = await this.findOwnedDocument(id, userId);
+
+  const index = itinerary.transportCosts.findIndex(
+    (item: any) => item._id.toString() === transportCostId,
+  );
+
+  if (index === -1) {
+    throw new NotFoundException('Transport cost not found');
+  }
+
+  itinerary.transportCosts.splice(index, 1);
+
+  return itinerary.save();
+}
 }
 
