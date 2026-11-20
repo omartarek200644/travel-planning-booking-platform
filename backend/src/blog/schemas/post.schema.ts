@@ -76,6 +76,14 @@ export class Post {
     },
   })
   likes: Types.ObjectId[];
+
+  // Optional itinerary attached to this blog post (BLG-13)
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Itinerary',
+    default: null,
+  })
+  itineraryId?: Types.ObjectId | null;
 }
 
 export const PostSchema = SchemaFactory.createForClass(Post);
