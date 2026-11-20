@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { PolicyAcceptance, PolicyAcceptanceDocument } from './schemas/policy-acceptance.schema';
+import { FlightBooking, FlightBookingDocument } from '../flight-bookings/schemas/flight-booking.schema';
 import { BOOKING_POLICIES, BOOKING_TYPES, BookingType } from './config/policies';
 
 @Injectable()
@@ -9,6 +10,8 @@ export class BookingsService {
   constructor(
     @InjectModel(PolicyAcceptance.name)
     private readonly acceptances: Model<PolicyAcceptanceDocument>,
+    @InjectModel(FlightBooking.name)
+    private readonly flightBookings: Model<FlightBookingDocument>,
   ) {}
 
   private parseType(type: string): BookingType {
@@ -25,13 +28,30 @@ export class BookingsService {
     return new Types.ObjectId(id);
   }
 
+  // The booking must exist and belong to the user. Hotel bookings are not built yet.
+  private async assertOwnedBooking(
+    bookingType: BookingType,
+    bId: Types.ObjectId,
+    uId: Types.ObjectId,
+  ): Promise<void> {
+    if (bookingType === 'flight') {
+      const exists = await this.flightBookings.exists({ _id: bId, userId: uId });
+      if (!exists) {
+        throw new NotFoundException('Booking not found');
+      }
+      return;
+    }
+    // TODO: verify hotel bookings once they exist.
+  }
+
   async getPolicies(type: string, bookingId: string, userId: string) {
     const bookingType = this.parseType(type);
     const bId = this.parseId(bookingId);
+    const uId = new Types.ObjectId(userId);
+    await this.assertOwnedBooking(bookingType, bId, uId);
 
-    // TODO: verify the booking exists and belongs to userId once FLT-19 and hotel bookings exist.
     const accepted = await this.acceptances
-      .find({ userId: new Types.ObjectId(userId), bookingType, bookingId: bId })
+      .find({ userId: uId, bookingType, bookingId: bId })
       .lean();
 
     const acceptedKeys = new Set(accepted.map((a) => `${a.policyId}:${a.policyVersion}`));
@@ -46,8 +66,8 @@ export class BookingsService {
     const bId = this.parseId(bookingId);
     const uId = new Types.ObjectId(userId);
     const acceptedAt = new Date();
+    await this.assertOwnedBooking(bookingType, bId, uId);
 
-    // TODO: verify the booking exists and belongs to userId once FLT-19 and hotel bookings exist.
     await this.acceptances.bulkWrite(
       BOOKING_POLICIES[bookingType].map((p) => ({
         updateOne: {
