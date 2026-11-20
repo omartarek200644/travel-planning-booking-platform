@@ -6,10 +6,12 @@ import { Flight, FlightSchema } from '../flights/schemas/flight.schema';
 import { FlightBooking, FlightBookingSchema } from './schemas/flight-booking.schema';
 import { PolicyAcceptance, PolicyAcceptanceSchema } from '../bookings/schemas/policy-acceptance.schema';
 import { PaymentsModule } from '../payments/payments.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
   imports: [
     PaymentsModule,
+    NotificationsModule,
     MongooseModule.forFeature([
       { name: Flight.name, schema: FlightSchema },
       { name: FlightBooking.name, schema: FlightBookingSchema },

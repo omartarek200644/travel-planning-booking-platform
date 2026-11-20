@@ -29,6 +29,7 @@ describe('Auth Integration Tests', () => {
           password: 'TestPass123',
           firstName: 'New',
           lastName: 'User',
+          termsAccepted: true,
         })
         .expect(201);
 
@@ -59,6 +60,7 @@ describe('Auth Integration Tests', () => {
           password: 'TestPass123',
           firstName: 'First',
           lastName: 'User',
+          termsAccepted: true,
         });
 
       // Second registration with same email
@@ -69,6 +71,7 @@ describe('Auth Integration Tests', () => {
           password: 'TestPass123',
           firstName: 'Second',
           lastName: 'User',
+          termsAccepted: true,
         })
         .expect(409);
     });
@@ -81,6 +84,7 @@ describe('Auth Integration Tests', () => {
           password: 'TestPass123',
           firstName: 'Test',
           lastName: 'User',
+          termsAccepted: true,
         })
         .expect(400);
     });
@@ -93,6 +97,7 @@ describe('Auth Integration Tests', () => {
           password: 'weak',
           firstName: 'Test',
           lastName: 'User',
+          termsAccepted: true,
         })
         .expect(400);
     });
@@ -108,6 +113,7 @@ describe('Auth Integration Tests', () => {
           password: 'TestPass123',
           firstName: 'Login',
           lastName: 'User',
+          termsAccepted: true,
         });
 
       const response = await request(app.getHttpServer())
@@ -271,10 +277,21 @@ describe('Auth Integration Tests', () => {
 
   describe('POST /api/auth/logout', () => {
     it('should logout and clear cookies', async () => {
+      // Register and login a user for this test
+      await request(app.getHttpServer())
+        .post('/api/auth/register')
+        .send({
+          email: 'logoutuser@example.com',
+          password: 'TestPass123',
+          firstName: 'Logout',
+          lastName: 'User',
+          termsAccepted: true,
+        });
+
       const loginResponse = await request(app.getHttpServer())
         .post('/api/auth/login')
         .send({
-          email: 'loginuser@example.com',
+          email: 'logoutuser@example.com',
           password: 'TestPass123',
         });
 
@@ -299,17 +316,25 @@ describe('Auth Integration Tests', () => {
 
   describe('DELETE /api/auth/me (deactivate account)', () => {
     it('should deactivate account and clear cookies', async () => {
-      // Register a new user for this test
-      const registerResponse = await request(app.getHttpServer())
+      // Register and login a new user for this test
+      await request(app.getHttpServer())
         .post('/api/auth/register')
         .send({
           email: 'deactivate@example.com',
           password: 'TestPass123',
           firstName: 'Deactivate',
           lastName: 'User',
+          termsAccepted: true,
         });
 
-      const cookies = registerResponse.headers['set-cookie'];
+      const loginResponse = await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .send({
+          email: 'deactivate@example.com',
+          password: 'TestPass123',
+        });
+
+      const cookies = loginResponse.headers['set-cookie'];
 
       const response = await request(app.getHttpServer())
         .delete('/api/auth/me')

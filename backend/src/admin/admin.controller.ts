@@ -58,13 +58,13 @@ export class AdminController {
   @Get('accounts')
   @ApiOperation({ summary: 'List all accounts with pagination and filters' })
   @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
-  @ApiQuery({ name: 'limit', required: false, type: Number, example: 20 })
+  @ApiQuery({ name: 'limit', required: false, type: Number, example: 10 })
   @ApiQuery({ name: 'role', required: false, enum: UserRole })
   @ApiQuery({ name: 'status', required: false, enum: UserStatus })
   @ApiResponse({ status: 200, description: 'Paginated list of accounts' })
   async findAllAccounts(
     @Query('page') page = 1,
-    @Query('limit') limit = 20,
+    @Query('limit') limit = 10,
     @Query('role') role?: UserRole,
     @Query('status') status?: UserStatus,
   ): Promise<{
@@ -155,8 +155,9 @@ export class AdminController {
   async deactivateProvider(
     @Param('type') type: ProviderType,
     @Param('id') providerId: string,
+    @CurrentUser() admin: JwtPayload,
   ): Promise<{ message: string }> {
-    await this.adminService.updateProviderStatus(type, providerId, false);
+    await this.adminService.updateProviderStatus(type, providerId, false, admin.sub, admin.email);
     return { message: `${type} deactivated successfully` };
   }
 
@@ -169,21 +170,30 @@ export class AdminController {
   async reactivateProvider(
     @Param('type') type: ProviderType,
     @Param('id') providerId: string,
+    @CurrentUser() admin: JwtPayload,
   ): Promise<{ message: string }> {
-    await this.adminService.updateProviderStatus(type, providerId, true);
+    await this.adminService.updateProviderStatus(type, providerId, true, admin.sub, admin.email);
     return { message: `${type} reactivated successfully` };
   }
 
   @Get('bookings')
   @ApiOperation({ summary: 'Get all platform bookings (admin view)' })
   @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
-  @ApiQuery({ name: 'limit', required: false, type: Number, example: 20 })
+  @ApiQuery({ name: 'limit', required: false, type: Number, example: 10 })
+  @ApiQuery({ name: 'type', required: false, enum: ['flight', 'hotel'], description: 'Filter by booking type' })
+  @ApiQuery({ name: 'status', required: false, description: 'Filter by booking status' })
+  @ApiQuery({ name: 'dateFrom', required: false, type: String, description: 'Filter by date from (ISO string)' })
+  @ApiQuery({ name: 'dateTo', required: false, type: String, description: 'Filter by date to (ISO string)' })
   @ApiResponse({ status: 200, description: 'Paginated list of all bookings' })
   async getAllBookings(
     @Query('page') page = 1,
-    @Query('limit') limit = 20,
+    @Query('limit') limit = 10,
+    @Query('type') type?: 'flight' | 'hotel',
+    @Query('status') status?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
   ): Promise<{ bookings: BookingSummary[]; total: number }> {
-    return this.adminService.getAllBookings(Number(page), Number(limit));
+    return this.adminService.getAllBookings(Number(page), Number(limit), type, status, dateFrom, dateTo);
   }
 
   @Get('reports')
