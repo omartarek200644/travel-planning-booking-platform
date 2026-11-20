@@ -56,7 +56,23 @@ export class ItinerariesService {
   async findMine(userId: string) {
     return this.model.find({ ownerId: userId }).sort({ createdAt: -1 }).lean();
   }
+async findPublic(search?: string) {
+  const filter: any = { isPublic: true };
 
+  if (search?.trim()) {
+    const searchRegex = new RegExp(
+      search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+      'i',
+    );
+
+    filter.$or = [
+      { title: searchRegex },
+      { country: searchRegex },
+    ];
+  }
+
+  return this.model.find(filter).sort({ createdAt: -1 }).lean();
+}
   async findOne(id: string, userId?: string) {
   if (!isValidObjectId(id)) {
     throw new NotFoundException('Itinerary not found');
