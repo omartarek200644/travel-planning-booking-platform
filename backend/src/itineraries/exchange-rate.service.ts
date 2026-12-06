@@ -39,35 +39,34 @@ export class ExchangeRateService {
 
     try {
       const apiUrl = (
-  this.configService.get<string>('FXRATES_API_URL') ||
-  'https://api.fxratesapi.com'
-).replace(/\/+$/, '');
+        this.configService.get<string>('FXRATES_API_URL') ||
+        'https://api.fxratesapi.com'
+      ).replace(/\/+$/, '');
       const apiKey = this.configService.get<string>('FXRATES_API_KEY');
 
-     const params = new URLSearchParams({ base });
+      const params = new URLSearchParams({ base });
 
-if (apiKey) {
-  params.append('api_key', apiKey);
-}
+      if (apiKey) {
+        params.append('api_key', apiKey);
+      }
 
-const response = await fetch(
-  `${apiUrl}/latest?${params.toString()}`,
-  { signal: AbortSignal.timeout(10000) },
-);
+      const response = await fetch(
+        `${apiUrl}/latest?${params.toString()}`,
+        { signal: AbortSignal.timeout(10000) },
+      );
 
-if (!response.ok) {
-  throw new Error('Exchange-rate API request failed');
-}
+      if (!response.ok) {
+        throw new Error('Exchange-rate API request failed');
+      }
 
-const data = await response.json();
+      const data = await response.json();
 
-     if (
-  data?.success === false ||
-  typeof data?.base !== 'string' ||
-  data.base.toUpperCase() !== base ||
-  !data?.rates ||
-  typeof data.rates !== 'object'
-) {
+      if (
+        data?.success === false ||
+        typeof data?.base !== 'string' ||
+        data.base.toUpperCase() !== base ||
+        !data?.rates ||
+        typeof data.rates !== 'object'
       ) {
         throw new Error('Invalid exchange-rate API response');
       }

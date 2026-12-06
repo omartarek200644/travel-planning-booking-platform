@@ -37,8 +37,7 @@ export class BlogController {
     limit: number,
     @Query('tag') tag?: string,
   ) {
-    return this.blogService.getPublishedPosts(page, limit, tag);
-  }
+    return this.blogService.getPublishedPosts();  }
 
   // SEARCH POSTS
   @Get('search')
