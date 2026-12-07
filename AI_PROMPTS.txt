@@ -1,0 +1,33 @@
+Milestone 2 - AI Usage Documentation
+
+Member: Mohamed Gamal
+Role: Member 7 - Admin Frontend
+Branch: feature/mohamed-admin-frontend
+AI Tool: ChatGPT
+
+Prompt 1:
+Guide me step by step through implementing my assigned Milestone 2 admin frontend tasks without interfering with other team members' work.
+
+Prompt 2:
+Generate the admin dashboard, bookings list, booking filters, audit logs and content reports pages using the existing backend API contracts.
+
+Prompt 3:
+Implement content moderation actions, including dismissing reports, hiding content and deleting content, with confirmation dialogs.
+
+Prompt 4:
+Convert the admin pages to server-side rendering and implement administrator authorization using HTTP-only authentication cookies.
+
+Prompt 5:
+Implement responsive styling, pagination, loading states and error handling.
+
+Prompt 6:
+Guide me through reviewing the implementation, checking for insecure token storage and preparing the GitHub submission.
+
+AI Contribution:
+ChatGPT assisted with implementation planning, code generation, security considerations and Git workflow guidance.
+
+Student Contribution:
+I created and updated the project files, inspected the existing backend interfaces, executed terminal commands and verified the saved source code.
+
+Validation Status:
+Source files and Git branch verified. Preliminary security pattern check passed. Compilation and full integration testing remain pending until the required shared frontend and backend integrations are available.
