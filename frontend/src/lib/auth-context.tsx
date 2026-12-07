@@ -10,12 +10,15 @@ import {
 import { apiFetch } from './api';
 
 export type User = {
-  _id: string;
+  id: string;
   email: string;
   firstName?: string;
   lastName?: string;
+  fullName?: string;
   role?: string;
 };
+
+type AuthResponse = { user: User };
 
 type AuthContextValue = {
   user: User | null;
@@ -32,8 +35,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function refresh() {
     try {
-      const me = await apiFetch<User>('/auth/me');
-      setUser(me);
+      const data = await apiFetch<AuthResponse>('/auth/me');
+      setUser(data.user);
     } catch {
       setUser(null);
     } finally {
@@ -49,9 +52,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
 
-    apiFetch<User>('/auth/me')
-      .then((me) => {
-        if (active) setUser(me);
+    apiFetch<AuthResponse>('/auth/me')
+      .then((data) => {
+        if (active) setUser(data.user);
       })
       .catch(() => {
         if (active) setUser(null);
