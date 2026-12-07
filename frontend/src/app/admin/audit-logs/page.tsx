@@ -1,16 +1,17 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { requireAdmin } from '../server-auth';
 import { adminServerFetch } from '../server-api';
 import type { AuditLogsResponse } from '../types';
 import styles from '../admin.module.css';
 
-export const dynamic = 'force-dynamic';
-
-export default async function AdminAuditLogsPage({
-  searchParams,
-}: {
+interface AuditLogsPageProps {
   searchParams: Promise<{ page?: string }>;
-}) {
+}
+
+async function AdminAuditLogsContent({
+  searchParams,
+}: AuditLogsPageProps) {
   await requireAdmin();
 
   const params = await searchParams;
@@ -110,5 +111,15 @@ export default async function AdminAuditLogsPage({
         </div>
       )}
     </main>
+  );
+}
+
+export default function AdminAuditLogsPage({
+  searchParams,
+}: AuditLogsPageProps) {
+  return (
+    <Suspense fallback={<p>Loading audit logs...</p>}>
+      <AdminAuditLogsContent searchParams={searchParams} />
+    </Suspense>
   );
 }

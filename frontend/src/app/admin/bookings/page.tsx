@@ -1,10 +1,9 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { requireAdmin } from '../server-auth';
 import { adminServerFetch } from '../server-api';
 import type { BookingsResponse } from '../types';
 import styles from '../admin.module.css';
-
-export const dynamic = 'force-dynamic';
 
 interface BookingFilters {
   page?: string;
@@ -14,11 +13,13 @@ interface BookingFilters {
   dateTo?: string;
 }
 
-export default async function AdminBookingsPage({
-  searchParams,
-}: {
+interface BookingsPageProps {
   searchParams: Promise<BookingFilters>;
-}) {
+}
+
+async function AdminBookingsContent({
+  searchParams,
+}: BookingsPageProps) {
   await requireAdmin();
 
   const filters = await searchParams;
@@ -196,5 +197,15 @@ export default async function AdminBookingsPage({
         </div>
       )}
     </main>
+  );
+}
+
+export default function AdminBookingsPage({
+  searchParams,
+}: BookingsPageProps) {
+  return (
+    <Suspense fallback={<p>Loading bookings...</p>}>
+      <AdminBookingsContent searchParams={searchParams} />
+    </Suspense>
   );
 }

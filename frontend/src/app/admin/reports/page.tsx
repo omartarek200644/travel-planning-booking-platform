@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { requireAdmin } from '../server-auth';
 import { adminServerFetch } from '../server-api';
@@ -6,13 +7,13 @@ import ReportActions from './report-actions';
 import DeleteContent from './delete-content';
 import styles from '../admin.module.css';
 
-export const dynamic = 'force-dynamic';
-
-export default async function AdminReportsPage({
-  searchParams,
-}: {
+interface ReportsPageProps {
   searchParams: Promise<{ page?: string }>;
-}) {
+}
+
+async function AdminReportsContent({
+  searchParams,
+}: ReportsPageProps) {
   await requireAdmin();
 
   const params = await searchParams;
@@ -119,5 +120,15 @@ export default async function AdminReportsPage({
 
       <DeleteContent />
     </main>
+  );
+}
+
+export default function AdminReportsPage({
+  searchParams,
+}: ReportsPageProps) {
+  return (
+    <Suspense fallback={<p>Loading content reports...</p>}>
+      <AdminReportsContent searchParams={searchParams} />
+    </Suspense>
   );
 }

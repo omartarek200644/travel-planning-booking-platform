@@ -1,11 +1,9 @@
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import Link from 'next/link';
 import { requireAdmin } from './server-auth';
 import styles from './admin.module.css';
 
-export const dynamic = 'force-dynamic';
-
-export default async function AdminLayout({
+async function ProtectedAdminLayout({
   children,
 }: {
   children: ReactNode;
@@ -30,5 +28,19 @@ export default async function AdminLayout({
 
       {children}
     </div>
+  );
+}
+
+export default function AdminLayout({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  return (
+    <Suspense fallback={<p>Loading admin dashboard...</p>}>
+      <ProtectedAdminLayout>
+        {children}
+      </ProtectedAdminLayout>
+    </Suspense>
   );
 }
