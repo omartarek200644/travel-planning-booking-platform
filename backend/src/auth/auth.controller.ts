@@ -1,5 +1,6 @@
 import { Controller, Post, Get, Patch, Delete, Body, Req, Res, UseGuards, HttpCode, HttpStatus, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiCookieAuth, ApiQuery } from '@nestjs/swagger';
+import { AuthGuard } from '@nestjs/passport';
 import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { RegisterDto } from '../users/dto/register.dto';
@@ -67,6 +68,8 @@ export class AuthController {
   }
 
   @Post('refresh')
+  @Public()
+  @UseGuards(AuthGuard('jwt-refresh'))
   @ApiCookieAuth('refresh_token')
   @ApiOperation({ summary: 'Refresh access token using refresh token' })
   @ApiResponse({ status: 200, description: 'Tokens refreshed', type: AuthResponseDto })
