@@ -9,11 +9,8 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiFetch<T>(
-  path: string,
-  init: RequestInit = {},
-): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, {
+function send(path: string, init: RequestInit) {
+  return fetch(`${API_URL}${path}`, {
     ...init,
     credentials: 'include',
     headers: {
@@ -21,6 +18,25 @@ export async function apiFetch<T>(
       ...(init.headers ?? {}),
     },
   });
+}
+
+const NO_RETRY_PATHS = ['/auth/login', '/auth/register', '/auth/refresh'];
+
+export async function apiFetch<T>(
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
+  let res = await send(path, init);
+
+  const canRetry = !NO_RETRY_PATHS.some((p) => path.startsWith(p));
+
+  if (res.status === 401 && canRetry) {
+    const refreshed = await send('/auth/refresh', { method: 'POST' });
+
+    if (refreshed.ok) {
+      res = await send(path, init);
+    }
+  }
 
   const data = res.status === 204 ? null : await res.json().catch(() => null);
 
