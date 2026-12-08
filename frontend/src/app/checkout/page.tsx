@@ -1,7 +1,7 @@
 'use client';
 
 import { Suspense, useEffect, useState, FormEvent } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { loadStripe } from '@stripe/stripe-js';
 import {
   Elements,
@@ -31,9 +31,18 @@ type PayResponse = {
   currency: string;
 };
 
-function PaymentForm({ amount, currency }: { amount: number; currency: string }) {
+function PaymentForm({
+  bookingId,
+  amount,
+  currency,
+}: {
+  bookingId: string;
+  amount: number;
+  currency: string;
+}) {
   const stripe = useStripe();
   const elements = useElements();
+  const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -51,13 +60,13 @@ function PaymentForm({ amount, currency }: { amount: number; currency: string })
 
     if (error) {
       setMessage(error.message ?? 'Payment failed');
+      setSubmitting(false);
     } else if (paymentIntent?.status === 'succeeded') {
-      setMessage('Payment succeeded. Your booking is being confirmed.');
+      router.push(`/confirmation?bookingId=${bookingId}`);
     } else {
       setMessage(`Payment status: ${paymentIntent?.status}`);
+      setSubmitting(false);
     }
-
-    setSubmitting(false);
   }
 
   return (
@@ -128,7 +137,11 @@ function CheckoutForm() {
           stripe={stripePromise}
           options={{ clientSecret: payment.clientSecret }}
         >
-          <PaymentForm amount={payment.amount} currency={payment.currency} />
+          <PaymentForm
+            bookingId={bookingId}
+            amount={payment.amount}
+            currency={payment.currency}
+          />
         </Elements>
       </div>
     );
