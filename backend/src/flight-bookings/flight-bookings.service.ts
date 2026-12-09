@@ -132,6 +132,8 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
         status: b.status,
         flightNumber: flight?.flightNumber ?? 'Unknown',
         departureAt: flight?.departureAt ?? null,
+        refundAmount: b.refundAmount ?? 0,
+        refundStatus: b.refundStatus ?? null,
         cabinClass: b.cabinClass,
         seats: b.seats,
         totalPrice: b.totalPrice,
