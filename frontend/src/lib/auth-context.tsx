@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { adminServerFetch } from './server-api';
 
 interface User {
   id: string;
@@ -22,24 +21,46 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api';
+
+async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const response = await fetch(`${API_URL}${path}`, {
+    ...options,
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ message: 'Request failed' }));
+    throw new Error(error.message || `HTTP error ${response.status}`);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  return response.json();
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
 
   const checkAuth = React.useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
-      const currentUser = await adminServerFetch<User>('/auth/me');
+      const currentUser = await apiFetch<User>('/auth/me');
       setUser(currentUser);
-      setError(null);
     } catch (err) {
       setUser(null);
-      if (err instanceof Error && err.message === 'Authentication required') {
-        // Don't redirect here, let route guards handle it
-      } else {
-        setError(err instanceof Error ? err.message : 'Failed to authenticate');
+      if (err instanceof Error && err.message !== 'Authentication required') {
+        setError(err.message);
       }
     } finally {
       setLoading(false);
@@ -50,17 +71,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch('/api/auth/login', {
+      await apiFetch('/auth/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
-        credentials: 'include',
       });
-
-      if (!response.ok) {
-        throw new Error(response.status === 401 ? 'Invalid credentials' : 'Login failed');
-      }
-
       await checkAuth();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed');
@@ -72,10 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = async () => {
     setLoading(true);
     try {
-      await fetch('/api/auth/logout', {
-        method: 'POST',
-        credentials: 'include',
-      });
+      await apiFetch('/auth/logout', { method: 'POST' });
       setUser(null);
       router.push('/login');
     } catch (err) {
@@ -87,7 +98,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     checkAuth();
-  }, []);
+  }, [checkAuth]);
 
   return (
     <AuthContext.Provider value={{ user, loading, error, login, logout, checkAuth }}>
@@ -102,12 +113,4 @@ export function useAuth() {
     throw new Error('useAuth must be used within an AuthProvider');
   }
   return context;
-}
-
-export function withAuth<T>(Component: React.ComponentType<T>) {
-  return (props: T) => (
-    <AuthProvider>
-      <Component {...props} />
-    </AuthProvider>
-  );
 }

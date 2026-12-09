@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { AuthProvider } from '../lib/auth-context';
+import { AuthProvider } from '@/lib/auth-context';
+import Navbar from '@/components/navbar';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -16,7 +17,15 @@ export default function RootLayout({
     <html lang="en">
       <body>
         <AuthProvider>
-          {children}
+          <Navbar />
+          <main id="main-content" className="flex-1">
+            {children}
+          </main>
+          <footer className="footer" role="contentinfo">
+            <div className="container">
+              <p>&copy; 2026 Travel Planning & Booking Platform</p>
+            </div>
+          </footer>
         </AuthProvider>
       </body>
     </html>
