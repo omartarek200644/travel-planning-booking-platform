@@ -21,6 +21,7 @@ async function ProtectedAdminLayout({
         }}
       >
         <Link href="/admin">Dashboard</Link>
+        <Link href="/admin/accounts">Accounts</Link>
         <Link href="/admin/bookings">Bookings</Link>
         <Link href="/admin/audit-logs">Audit Logs</Link>
         <Link href="/admin/reports">Content Reports</Link>
