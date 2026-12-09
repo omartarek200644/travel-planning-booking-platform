@@ -18,29 +18,11 @@ type Booking = {
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000/api';
 
-async function fetchETicket(bookingId: string): Promise<Blob> {
-  const url = `${API}/flight-bookings/${bookingId}/eticket`;
-  let res = await fetch(url, { credentials: 'include' });
-
-  if (res.status === 401) {
-    const refreshed = await fetch(`${API}/auth/refresh`, {
-      method: 'POST',
-      credentials: 'include',
-    });
-    if (refreshed.ok) res = await fetch(url, { credentials: 'include' });
-  }
-
-  if (!res.ok) throw new Error('Could not download the e-ticket');
-  return res.blob();
-}
-
 function ConfirmationContent() {
   const params = useSearchParams();
   const bookingId = params.get('bookingId') ?? '';
   const [booking, setBooking] = useState<Booking | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [downloading, setDownloading] = useState(false);
-  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!bookingId) return;
@@ -66,26 +48,6 @@ function ConfirmationContent() {
       cancelled = true;
     };
   }, [bookingId]);
-
-  async function downloadTicket() {
-    setDownloading(true);
-    setDownloadError(null);
-    try {
-      const blob = await fetchETicket(bookingId);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `eticket-${bookingId}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      setDownloadError(err instanceof Error ? err.message : 'Download failed');
-    } finally {
-      setDownloading(false);
-    }
-  }
 
   if (!bookingId) return <p className="p-6">Missing booking ID.</p>;
   if (error) return <p className="p-6 text-red-600">{error}</p>;
@@ -116,16 +78,12 @@ function ConfirmationContent() {
         </ul>
       </section>
 
-      <div className="space-y-2">
-        <button
-          onClick={downloadTicket}
-          disabled={downloading}
-          className="bg-black text-white px-4 py-2 disabled:opacity-50"
-        >
-          {downloading ? 'Downloading...' : 'Download e-ticket'}
-        </button>
-        {downloadError && <p className="text-red-600">{downloadError}</p>}
-      </div>
+      <a
+        href={`${API}/flight-bookings/${bookingId}/eticket`}
+        className="inline-block bg-black text-white px-4 py-2"
+      >
+        Download e-ticket
+      </a>
     </div>
   );
 }
