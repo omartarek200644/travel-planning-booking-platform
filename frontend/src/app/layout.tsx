@@ -1,0 +1,33 @@
+import type { Metadata } from 'next';
+import { AuthProvider } from '@/lib/auth-context';
+import Navbar from '@/components/navbar';
+import './globals.css';
+
+export const metadata: Metadata = {
+  title: 'Travel Planning & Booking Platform',
+  description: 'Book flights, hotels, and plan your trips',
+};
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <html lang="en">
+      <body>
+        <AuthProvider>
+          <Navbar />
+          <main id="main-content" className="flex-1">
+            {children}
+          </main>
+          <footer className="footer" role="contentinfo">
+            <div className="container">
+              <p>&copy; 2026 Travel Planning & Booking Platform</p>
+            </div>
+          </footer>
+        </AuthProvider>
+      </body>
+    </html>
+  );
+}
