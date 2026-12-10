@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
+import NotificationsBell from '@/components/NotificationsBell';
 
 export default function Navbar() {
   const { user, loading, logout } = useAuth();
@@ -29,6 +30,7 @@ export default function Navbar() {
       <div className="ml-auto flex items-center gap-4">
         {loading ? null : user ? (
           <>
+            <NotificationsBell />
             <span className="text-sm">
               {displayName}
               {user.role ? ` (${user.role})` : ''}
