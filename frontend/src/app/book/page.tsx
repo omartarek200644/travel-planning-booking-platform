@@ -1,6 +1,7 @@
 'use client';
 
-import { Suspense, useState, type FormEvent } from 'react';
+import { Suspense, useEffect, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { apiFetch } from '@/lib/api';
 
@@ -10,6 +11,19 @@ type PassengerForm = {
   passportNumber: string;
   extraBags: number;
   extraBagWeightKg: number;
+};
+
+type FlightInfo = {
+  flightNumber?: string;
+  departureAt?: string;
+};
+
+type HoldResult = {
+  _id?: string;
+  bookingId?: string;
+  status: string;
+  totalPrice: number;
+  baggageFee: number;
 };
 
 const emptyPassenger: PassengerForm = {
@@ -29,9 +43,17 @@ function BookForm() {
   const [passengers, setPassengers] = useState<PassengerForm[]>(
     Array.from({ length: seats }, () => ({ ...emptyPassenger })),
   );
-  const [result, setResult] = useState<unknown>(null);
+  const [flight, setFlight] = useState<FlightInfo | null>(null);
+  const [hold, setHold] = useState<HoldResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!flightId) return;
+    apiFetch<FlightInfo>(`/flights/${flightId}`)
+      .then(setFlight)
+      .catch(() => setFlight(null));
+  }, [flightId]);
 
   function updatePassenger(
     index: number,
@@ -46,15 +68,14 @@ function BookForm() {
   async function handleHold(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
-    setResult(null);
     setSubmitting(true);
 
     try {
-      const data = await apiFetch('/flight-bookings/hold', {
+      const data = await apiFetch<HoldResult>('/flight-bookings/hold', {
         method: 'POST',
         body: JSON.stringify({ flightId, cabinClass, seats, passengers }),
       });
-      setResult(data);
+      setHold(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Hold failed');
     } finally {
@@ -64,6 +85,53 @@ function BookForm() {
 
   if (!flightId) {
     return <p>No flight selected. Go back to search.</p>;
+  }
+
+  if (hold) {
+    const bookingId = hold.bookingId ?? hold._id;
+
+    return (
+      <main className="mx-auto w-full max-w-2xl p-6 space-y-6">
+        <h1 className="text-2xl font-semibold">Booking summary</h1>
+
+        <div className="border p-4 space-y-2">
+          <p>Flight: {flight?.flightNumber ?? flightId}</p>
+          {flight?.departureAt && (
+            <p>Departure: {new Date(flight.departureAt).toLocaleString()}</p>
+          )}
+          <p>Cabin: {cabinClass} · {seats} seat(s)</p>
+        </div>
+
+        <div className="border p-4 space-y-2">
+          <h2 className="font-semibold">Passengers</h2>
+          <ul className="space-y-1">
+            {passengers.map((p, i) => (
+              <li key={i}>
+                {p.fullName} · passport {p.passportNumber} · {p.extraBags} extra bag(s)
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="border p-4 space-y-1">
+          <p>Baggage fee: {hold.baggageFee.toFixed(2)} USD</p>
+          <p className="font-semibold">Total: {hold.totalPrice.toFixed(2)} USD</p>
+        </div>
+
+        <p className="text-sm text-gray-600">Seats are held for 10 minutes.</p>
+
+        {bookingId ? (
+          <Link
+            href={`/checkout?bookingId=${bookingId}`}
+            className="inline-block bg-black text-white px-4 py-2"
+          >
+            Continue to payment
+          </Link>
+        ) : (
+          <p className="text-red-600">The hold was created but no booking ID came back.</p>
+        )}
+      </main>
+    );
   }
 
   return (
@@ -134,12 +202,6 @@ function BookForm() {
           {submitting ? 'Holding seats...' : 'Hold seats'}
         </button>
       </form>
-
-      {result !== null && (
-        <pre className="mt-6 overflow-auto rounded bg-gray-100 p-3 text-xs text-black">
-          {JSON.stringify(result, null, 2)}
-        </pre>
-      )}
     </main>
   );
 }

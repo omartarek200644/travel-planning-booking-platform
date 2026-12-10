@@ -12,6 +12,8 @@ type BookingSummary = {
   departureAt: string;
   cabinClass: string;
   seats: number;
+  refundAmount?: number;
+  refundStatus?: string | null;
   totalPrice: number;
 };
 
@@ -79,6 +81,11 @@ function BookingRow({ b, onChanged }: { b: BookingSummary; onChanged: () => void
             {new Date(b.departureAt).toLocaleString()}
           </p>
           <p className="text-sm">Status: {b.status}</p>
+          {b.refundStatus && (
+            <p className="text-sm">
+              Refund: {(b.refundAmount ?? 0).toFixed(2)} USD · {b.refundStatus}
+            </p>
+          )}
         </div>
         <div className="text-right space-y-2">
           <p>{b.totalPrice.toFixed(2)} USD</p>
