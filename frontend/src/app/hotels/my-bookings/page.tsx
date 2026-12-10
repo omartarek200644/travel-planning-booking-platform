@@ -1,7 +1,8 @@
-
 'use client';
 
 import Link from 'next/link';
+import { RouteGuard } from '../../../lib/route-guards';
+import { useAuth } from '../../../lib/auth-context';
 import { useEffect, useRef, useState } from 'react';
 
 type Hotel = {
@@ -60,7 +61,7 @@ async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api';
 
   if (!apiUrl) {
     throw new Error('API URL is not configured.');
@@ -131,7 +132,8 @@ function statusColor(status: string) {
   }
 }
 
-export default function MyHotelBookingsPage() {
+function MyHotelBookingsContent() {
+  const { user, loading: authLoading } = useAuth();
   const [bookings, setBookings] = useState<Booking[]>([]);
 
   const [loading, setLoading] = useState(true);
@@ -154,6 +156,7 @@ export default function MyHotelBookingsPage() {
   const cancellationLock = useRef(false);
 
   useEffect(() => {
+    if (authLoading || !user) return;
     const controller = new AbortController();
 
     async function loadBookings() {
@@ -199,10 +202,10 @@ export default function MyHotelBookingsPage() {
     loadBookings();
 
     return () => controller.abort();
-  }, [refresh]);
+  }, [refresh, authLoading, user]);
 
   async function cancelBooking(bookingId: string) {
-    if (cancellationLock.current) {
+    if (authLoading || !user || cancellationLock.current) {
       return;
     }
 
@@ -675,5 +678,13 @@ export default function MyHotelBookingsPage() {
         </section>
       )}
     </main>
+  );
+}
+
+export default function MyHotelBookingsPage() {
+  return (
+    <RouteGuard requireAuth>
+      <MyHotelBookingsContent />
+    </RouteGuard>
   );
 }
