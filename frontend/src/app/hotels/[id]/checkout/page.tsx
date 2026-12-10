@@ -1,7 +1,7 @@
-
 'use client';
 
 import Link from 'next/link';
+import { useAuth } from '../../../../lib/auth-context';
 import {
   Suspense,
   useEffect,
@@ -68,7 +68,7 @@ async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api';
 
   if (!apiUrl) {
     throw new Error('API URL is not configured.');
@@ -155,6 +155,7 @@ function parseSelectedRooms(
 function CheckoutContent() {
   const params = useParams<{ id: string }>();
   const searchParams = useSearchParams();
+  const { user, loading: authLoading } = useAuth();
 
   const hotelId = params.id;
 
@@ -350,6 +351,8 @@ function CheckoutContent() {
     pricePerNight * (validDates ? nights : 0);
 
   const canSubmit =
+    !authLoading &&
+    Boolean(user) &&
     !loading &&
     !submitting &&
     !error &&
@@ -407,6 +410,30 @@ function CheckoutContent() {
       setSubmitting(false);
       submissionLock.current = false;
     }
+  }
+
+  const returnPath = `/hotels/${encodeURIComponent(hotelId)}/checkout?${searchParams.toString()}`;
+
+  if (authLoading) {
+    return <p role="status">Checking authentication...</p>;
+  }
+
+  if (!user) {
+    return (
+      <main style={{ maxWidth: '800px', margin: '0 auto', padding: '32px 20px', color: '#111827' }}>
+        <section style={cardStyle}>
+          <h1>Sign in to continue</h1>
+          <p>Please sign in before creating your reservation.</p>
+          <Link
+            href={`/login?redirect=${encodeURIComponent(returnPath)}`}
+            style={{ ...buttonStyle, display: 'inline-block', textDecoration: 'none' }}
+          >
+            Sign In
+          </Link>
+          <p><Link href={bookingUrl}>Back to Room Selection</Link></p>
+        </section>
+      </main>
+    );
   }
 
   if (booking) {
@@ -807,8 +834,7 @@ function CheckoutContent() {
                 fontSize: '14px',
               }}
             >
-              You must be signed in to create
-              a reservation.
+              Signed in as {user.email}.
             </p>
           </aside>
         </div>
