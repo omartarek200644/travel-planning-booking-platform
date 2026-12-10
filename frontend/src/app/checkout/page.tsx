@@ -31,10 +31,6 @@ type PayResponse = {
   currency: string;
 };
 
-type BookingInfo = {
-  expiresAt?: string;
-};
-
 function PaymentForm({
   bookingId,
   amount,
@@ -94,12 +90,12 @@ function PaymentForm({
 function CheckoutForm() {
   const params = useSearchParams();
   const bookingId = params.get('bookingId') ?? '';
+  const expiresAt = params.get('expiresAt') || null;
 
   const [policies, setPolicies] = useState<Policy[]>([]);
   const [payment, setPayment] = useState<PayResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [expiresAt, setExpiresAt] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -107,9 +103,6 @@ function CheckoutForm() {
     apiFetch<Policy[]>(`/bookings/flight/${bookingId}/policies`)
       .then(setPolicies)
       .catch((err: Error) => setError(err.message));
-    apiFetch<BookingInfo>(`/flight-bookings/${bookingId}`)
-      .then((b) => setExpiresAt(b.expiresAt ?? null))
-      .catch(() => setExpiresAt(null));
   }, [bookingId]);
 
   useEffect(() => {

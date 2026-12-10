@@ -22,6 +22,7 @@ type HoldResult = {
   _id?: string;
   bookingId?: string;
   status: string;
+  expiresAt?: string;
   totalPrice: number;
   baggageFee: number;
 };
@@ -122,7 +123,7 @@ function BookForm() {
 
         {bookingId ? (
           <Link
-            href={`/checkout?bookingId=${bookingId}`}
+            href={`/checkout?bookingId=${bookingId}&expiresAt=${encodeURIComponent(hold.expiresAt ?? '')}`}
             className="inline-block bg-black text-white px-4 py-2"
           >
             Continue to payment
