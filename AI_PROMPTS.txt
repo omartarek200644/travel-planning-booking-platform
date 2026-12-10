@@ -1,0 +1,32 @@
+AI_PROMPTS.txt: frontend changes (Omar, Member 1)
+Branch: feature/PAY-01-frontend-checkout
+Tool: Claude (chat). Each entry: what was asked, what was reviewed or fixed.
+
+1. Booking flow: passengers, summary, hold, payment
+   Req: FLT-19, FLT-21, FLT-22, PAY-01, PAY-02
+   Asked for a per-seat passenger form, a booking summary before payment,
+   and a continue-to-payment link. Reviewed the generated code, then tested
+   end to end on localhost.
+
+2. Confirmation page and e-ticket download
+   Req: FLT-23, PAY-01
+   Asked for a confirmation page that polls until the booking is confirmed,
+   plus an e-ticket link. Fixed a download failure caused by a browser
+   extension by changing the button to a plain link.
+
+3. My bookings, cancellation, and refund status
+   Req: FLT-25, FLT-26, PAY-03
+   Asked for Upcoming, Past, and Cancelled groups, a refund preview before
+   confirming, and a refund status line. Tested with a test flight that has
+   a 50% tier.
+
+4. Navbar, login state, and notifications bell
+   Req: GEN-14, GEN-01, ACC-19
+   Asked for a navbar showing the logged-in user and logout. Fixed the
+   session check (response shape and cached 304). Asked for a notifications
+   bell with unread count and mark-as-read.
+
+5. Search results to booking link
+   Req: FLT-11
+   Asked for a Select button on each cabin that opens the booking page with
+   the flight and cabin.
