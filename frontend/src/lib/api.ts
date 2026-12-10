@@ -12,6 +12,7 @@ export class ApiError extends Error {
 function send(path: string, init: RequestInit) {
   return fetch(`${API_URL}${path}`, {
     ...init,
+    cache: 'no-store',
     credentials: 'include',
     headers: {
       'Content-Type': 'application/json',

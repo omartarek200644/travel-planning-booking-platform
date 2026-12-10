@@ -18,8 +18,6 @@ export type User = {
   role?: string;
 };
 
-type AuthResponse = { user: User };
-
 type AuthContextValue = {
   user: User | null;
   loading: boolean;
@@ -35,8 +33,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function refresh() {
     try {
-      const data = await apiFetch<AuthResponse>('/auth/me');
-      setUser(data.user);
+      const data = await apiFetch<User>('/auth/me');
+      setUser(data);
     } catch {
       setUser(null);
     } finally {
@@ -52,9 +50,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
 
-    apiFetch<AuthResponse>('/auth/me')
+    apiFetch<User>('/auth/me')
       .then((data) => {
-        if (active) setUser(data.user);
+        if (active) setUser(data);
       })
       .catch(() => {
         if (active) setUser(null);
