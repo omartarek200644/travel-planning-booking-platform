@@ -31,6 +31,10 @@ type PayResponse = {
   currency: string;
 };
 
+type BookingInfo = {
+  expiresAt?: string;
+};
+
 function PaymentForm({
   bookingId,
   amount,
@@ -95,13 +99,38 @@ function CheckoutForm() {
   const [payment, setPayment] = useState<PayResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [expiresAt, setExpiresAt] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     if (!bookingId) return;
     apiFetch<Policy[]>(`/bookings/flight/${bookingId}/policies`)
       .then(setPolicies)
       .catch((err: Error) => setError(err.message));
+    apiFetch<BookingInfo>(`/flight-bookings/${bookingId}`)
+      .then((b) => setExpiresAt(b.expiresAt ?? null))
+      .catch(() => setExpiresAt(null));
   }, [bookingId]);
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  const remainingMs = expiresAt ? new Date(expiresAt).getTime() - now : null;
+  const expired = remainingMs !== null && remainingMs <= 0;
+
+  const holdLine =
+    remainingMs === null ? null : expired ? (
+      <p className="text-red-600">
+        Your seat hold has expired. Start a new booking.
+      </p>
+    ) : (
+      <p className="text-sm">
+        Seats held for {Math.floor(remainingMs / 60000)}:
+        {String(Math.floor(remainingMs / 1000) % 60).padStart(2, '0')}
+      </p>
+    );
 
   const allAccepted = policies.length > 0 && policies.every((p) => p.accepted);
 
@@ -132,7 +161,8 @@ function CheckoutForm() {
 
   if (payment) {
     return (
-      <div className="max-w-xl mx-auto p-6">
+      <div className="max-w-xl mx-auto p-6 space-y-4">
+        {holdLine}
         <Elements
           stripe={stripePromise}
           options={{ clientSecret: payment.clientSecret }}
@@ -151,6 +181,8 @@ function CheckoutForm() {
     <div className="max-w-xl mx-auto p-6 space-y-6">
       <h1 className="text-2xl font-bold">Checkout</h1>
 
+      {holdLine}
+
       <section>
         <h2 className="font-semibold mb-2">Flight policies</h2>
         <ul className="space-y-2">
@@ -165,7 +197,7 @@ function CheckoutForm() {
 
       <button
         onClick={acceptAndPay}
-        disabled={loading || policies.length === 0}
+        disabled={loading || policies.length === 0 || expired}
         className="w-full bg-black text-white py-3 disabled:opacity-50"
       >
         {loading ? 'Please wait...' : 'Accept policies and continue to payment'}
