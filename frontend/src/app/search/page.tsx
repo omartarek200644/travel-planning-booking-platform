@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { apiFetch } from '@/lib/api';
 
@@ -43,10 +44,18 @@ function FlightList({ flights }: { flights: Flight[] }) {
           <p className="text-sm text-gray-600">
             {new Date(flight.departureTime).toLocaleString()}
           </p>
-          <ul className="mt-2 text-sm">
+          <ul className="mt-2 flex flex-col gap-2 text-sm">
             {flight.cabins.map((cabin) => (
-              <li key={cabin.cabinClass}>
-                {cabin.cabinClass}: {cabin.price} ({cabin.available} left)
+              <li key={cabin.cabinClass} className="flex items-center gap-3">
+                <span>
+                  {cabin.cabinClass}: {cabin.price} ({cabin.available} left)
+                </span>
+                <Link
+                  href={`/book?flightId=${flight._id}&cabinClass=${cabin.cabinClass}&seats=1`}
+                  className="rounded bg-black px-2 py-1 text-xs text-white"
+                >
+                  Select
+                </Link>
               </li>
             ))}
           </ul>
