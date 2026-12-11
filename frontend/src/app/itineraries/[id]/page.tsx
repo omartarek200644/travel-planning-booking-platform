@@ -375,6 +375,22 @@ function formatMoney(amount: number, currency: string): string {
 >
   Find Hotels in {group.city}
 </Link>
+            <Link
+  href={`/itineraries/${id}/flights`}
+  style={{
+    display: "inline-block",
+    marginTop: 12,
+    marginLeft: 10,
+    padding: "10px 14px",
+    backgroundColor: "#0f766e",
+    color: "#ffffff",
+    borderRadius: 8,
+    textDecoration: "none",
+    fontWeight: 600,
+  }}
+>
+  Search Flights Between Cities
+</Link>
               </article>
             ))}
           </div>
