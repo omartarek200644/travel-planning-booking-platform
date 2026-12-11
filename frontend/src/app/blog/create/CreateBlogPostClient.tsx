@@ -25,6 +25,12 @@ export default function CreateBlogPostClient() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  // Keep the created post ID so image uploads can be retried
+  // without creating another post.
+  const [createdPostId, setCreatedPostId] = useState<string | null>(null);
+  const [createdPostStatus, setCreatedPostStatus] =
+    useState<PostStatus>('published');
+
   function handleImagesChange(
     event: React.ChangeEvent<HTMLInputElement>
   ) {
@@ -60,6 +66,34 @@ export default function CreateBlogPostClient() {
       return;
     }
 
+    // If the post already exists, retry the image upload only.
+    // Do not create a duplicate post.
+    if (createdPostId) {
+      setLoading(true);
+
+      try {
+        if (images.length > 0) {
+          await uploadBlogImages(createdPostId, images);
+        }
+
+        if (createdPostStatus === 'draft') {
+          router.push('/blog/my-posts');
+        } else {
+          router.push(`/blog/${createdPostId}`);
+        }
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? `Your post was created, but image upload failed: ${err.message}. Please try again.`
+            : 'Your post was created, but image upload failed. Please try again.'
+        );
+      } finally {
+        setLoading(false);
+      }
+
+      return;
+    }
+
     if (!title.trim() || !content.trim()) {
       setError('Please enter a title and post content.');
       return;
@@ -90,15 +124,18 @@ export default function CreateBlogPostClient() {
         status,
       });
 
+      setCreatedPostId(newPost._id);
+      setCreatedPostStatus(status);
+
       if (images.length > 0) {
         try {
           await uploadBlogImages(newPost._id, images);
-        } catch {
-          if (status === 'draft') {
-            router.push('/blog/my-posts');
-          } else {
-            router.push(`/blog/${newPost._id}`);
-          }
+        } catch (err) {
+          setError(
+            err instanceof Error
+              ? `Your post was created, but image upload failed: ${err.message}. Click "Retry image upload" to try again.`
+              : 'Your post was created, but image upload failed. Click "Retry image upload" to try again.'
+          );
           return;
         }
       }
@@ -270,6 +307,7 @@ export default function CreateBlogPostClient() {
             type="file"
             accept="image/jpeg,image/png"
             multiple
+            disabled={loading || !!createdPostId}
             onChange={handleImagesChange}
             style={{
               width: '100%',
@@ -318,38 +356,59 @@ export default function CreateBlogPostClient() {
             flexWrap: 'wrap',
           }}
         >
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => handleCreatePost('draft')}
-            style={{
-              background: loading ? '#9ca3af' : '#d97706',
-              color: 'white',
-              padding: '14px 28px',
-              border: 'none',
-              borderRadius: '8px',
-              cursor: loading ? 'not-allowed' : 'pointer',
-              fontWeight: '600',
-            }}
-          >
-            {loading ? 'Saving...' : 'Save as Draft'}
-          </button>
+          {createdPostId ? (
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => handleCreatePost(createdPostStatus)}
+              style={{
+                background: loading ? '#9ca3af' : '#2563eb',
+                color: 'white',
+                padding: '14px 28px',
+                border: 'none',
+                borderRadius: '8px',
+                cursor: loading ? 'not-allowed' : 'pointer',
+                fontWeight: '600',
+              }}
+            >
+              {loading ? 'Uploading...' : 'Retry image upload'}
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => handleCreatePost('draft')}
+                style={{
+                  background: loading ? '#9ca3af' : '#d97706',
+                  color: 'white',
+                  padding: '14px 28px',
+                  border: 'none',
+                  borderRadius: '8px',
+                  cursor: loading ? 'not-allowed' : 'pointer',
+                  fontWeight: '600',
+                }}
+              >
+                {loading ? 'Saving...' : 'Save as Draft'}
+              </button>
 
-          <button
-            type="submit"
-            disabled={loading}
-            style={{
-              background: loading ? '#93c5fd' : '#2563eb',
-              color: 'white',
-              padding: '14px 28px',
-              border: 'none',
-              borderRadius: '8px',
-              cursor: loading ? 'not-allowed' : 'pointer',
-              fontWeight: '600',
-            }}
-          >
-            {loading ? 'Publishing...' : 'Publish Post'}
-          </button>
+              <button
+                type="submit"
+                disabled={loading}
+                style={{
+                  background: loading ? '#93c5fd' : '#2563eb',
+                  color: 'white',
+                  padding: '14px 28px',
+                  border: 'none',
+                  borderRadius: '8px',
+                  cursor: loading ? 'not-allowed' : 'pointer',
+                  fontWeight: '600',
+                }}
+              >
+                {loading ? 'Publishing...' : 'Publish Post'}
+              </button>
+            </>
+          )}
 
           <Link
             href="/blog"
