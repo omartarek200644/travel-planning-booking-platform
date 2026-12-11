@@ -1,7 +1,8 @@
-
 'use client';
 
 import Link from 'next/link';
+import { useAuth } from '../../../lib/auth-context';
+import { RouteGuard } from '../../../lib/route-guards';
 import { useState, useRef } from 'react';
 import type { FormEvent } from 'react';
 
@@ -73,7 +74,7 @@ async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api';
 
   if (!apiUrl) {
     throw new Error('API URL is not configured.');
@@ -129,7 +130,7 @@ const emptyRoom = {
   totalUnits: 1,
 };
 
-export default function HotelModeratorPage() {
+function HotelModeratorContent() {
   const [hotelId, setHotelId] = useState('');
   const [hotel, setHotel] = useState<Hotel | null>(null);
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -1369,5 +1370,35 @@ export default function HotelModeratorPage() {
         </section>
       )}
     </main>
+  );
+}
+
+function ModeratorAccess() {
+  const { user, loading } = useAuth();
+
+  if (loading || !user) return null;
+
+  const role = user.role.toLowerCase().replace(/[\s_-]/g, '');
+
+  if (role !== 'hotelmoderator') {
+    return (
+      <main style={{ maxWidth: '800px', margin: '32px auto', padding: '20px' }}>
+        <section style={cardStyle}>
+          <h1>Access denied</h1>
+          <p>Only hotel moderators can access this dashboard.</p>
+          <Link href="/hotels">Back to Hotels</Link>
+        </section>
+      </main>
+    );
+  }
+
+  return <HotelModeratorContent key={user.id} />;
+}
+
+export default function HotelModeratorPage() {
+  return (
+    <RouteGuard requireAuth>
+      <ModeratorAccess />
+    </RouteGuard>
   );
 }

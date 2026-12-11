@@ -1,4 +1,3 @@
-
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
 
@@ -51,6 +50,33 @@ export class HotelBooking {
 
   @Prop({ required: true, unique: true })
   bookingReference: string;
+
+  @Prop({ type: String, unique: true, sparse: true })
+  paymentIntentId?: string;
+
+  @Prop({
+    enum: ['unpaid', 'pending', 'paid', 'failed', 'refunded'],
+    default: 'unpaid',
+  })
+  paymentStatus: string;
+
+  @Prop({ type: String })
+  currency?: string;
+
+  @Prop({ type: Date })
+  paidAt?: Date;
+
+  @Prop({ type: String })
+  refundId?: string;
+
+  @Prop({ min: 0, default: 0 })
+  refundAmount: number;
+
+  @Prop({
+    enum: ['NONE', 'PENDING', 'REFUNDED', 'FAILED'],
+    default: 'NONE',
+  })
+  refundStatus: string;
 }
 
 export const HotelBookingSchema =
