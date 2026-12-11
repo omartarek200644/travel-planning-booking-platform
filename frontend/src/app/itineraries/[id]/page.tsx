@@ -118,7 +118,26 @@ export default function ItineraryDetailsPage() {
 
     return groups;
   }
+function getCityGroupSubtotal(group: CityGroup): number {
+  return group.days.reduce((sum, day) => {
+    const dailyTotal = budgetSummary?.dailyTotals.find(
+      (item) => item.dayNumber === day.dayNumber
+    );
 
+    return sum + Number(dailyTotal?.total ?? 0);
+  }, 0);
+}
+
+function formatMoney(amount: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat("en", {
+      style: "currency",
+      currency,
+    }).format(amount);
+  } catch {
+    return `${amount.toFixed(2)} ${currency}`;
+  }
+}
   if (loading) {
     return <main style={containerStyle}>Loading itinerary...</main>;
   }
@@ -291,7 +310,17 @@ export default function ItineraryDetailsPage() {
                   {group.days.length}{" "}
                   {group.days.length === 1 ? "day" : "days"}
                 </p>
-
+<p>
+  <strong>Budget Subtotal:</strong>{" "}
+  {budgetSummary
+    ? formatMoney(
+        getCityGroupSubtotal(group),
+        budgetSummary.displayCurrency ||
+          itinerary.displayCurrency ||
+          "USD"
+      )
+    : "Unavailable"}
+</p>
                 <p>
                   <strong>Day numbers:</strong>{" "}
                   {group.days.map((day) => day.dayNumber).join(", ")}
