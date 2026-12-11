@@ -8,6 +8,7 @@ import Link from 'next/link';
 import {
   createBlogPost,
   uploadBlogImages,
+  type PostStatus,
 } from '../../../lib/blog-api';
 
 import { useAuth } from '../../../lib/auth-context';
@@ -24,6 +25,7 @@ export default function CreateBlogPostPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  // Validate selected images
   function handleImagesChange(
     event: React.ChangeEvent<HTMLInputElement>,
   ) {
@@ -51,10 +53,8 @@ export default function CreateBlogPostPage() {
     setImages(selectedFiles);
   }
 
-  async function handleSubmit(
-    event: React.FormEvent<HTMLFormElement>,
-  ) {
-    event.preventDefault();
+  // Create a post as Draft or Published
+  async function handleCreatePost(status: PostStatus) {
     setError('');
 
     if (!user) {
@@ -77,15 +77,20 @@ export default function CreateBlogPostPage() {
       return;
     }
 
+    if (postTags.some((tag) => tag.length > 30)) {
+      setError('Each tag must be 30 characters or less.');
+      return;
+    }
+
     setLoading(true);
 
     try {
-      // Step 1: Create the blog post
+      // Step 1: Create the post with the selected status
       const newPost = await createBlogPost({
         title: title.trim(),
         content: content.trim(),
         tags: postTags,
-        status: 'published',
+        status,
       });
 
       // Step 2: Upload images if selected
@@ -93,13 +98,23 @@ export default function CreateBlogPostPage() {
         try {
           await uploadBlogImages(newPost._id, images);
         } catch {
-          router.push(`/blog/${newPost._id}`);
+          // The post has already been created.
+          // Send the user to the correct page.
+          if (status === 'draft') {
+            router.push('/blog/my-posts');
+          } else {
+            router.push(`/blog/${newPost._id}`);
+          }
           return;
         }
       }
 
-      // Step 3: Navigate to the new post
-      router.push(`/blog/${newPost._id}`);
+      // Step 3: Redirect according to post status
+      if (status === 'draft') {
+        router.push('/blog/my-posts');
+      } else {
+        router.push(`/blog/${newPost._id}`);
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -109,6 +124,12 @@ export default function CreateBlogPostPage() {
     } finally {
       setLoading(false);
     }
+  }
+
+  // Publishing is the default form submission
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    handleCreatePost('published');
   }
 
   return (
@@ -143,6 +164,7 @@ export default function CreateBlogPostPage() {
 
       <p style={{ color: '#6b7280', marginBottom: '30px' }}>
         Share your travel experiences and stories with the community.
+        You can publish your post now or save it as a draft.
       </p>
 
       <form onSubmit={handleSubmit}>
@@ -241,7 +263,7 @@ export default function CreateBlogPostPage() {
           />
 
           <small style={{ color: '#6b7280' }}>
-            Separate tags with commas. Maximum 5 tags.
+            Separate tags with commas. Maximum 5 tags, 30 characters each.
           </small>
         </div>
 
@@ -316,6 +338,23 @@ export default function CreateBlogPostPage() {
             flexWrap: 'wrap',
           }}
         >
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => handleCreatePost('draft')}
+            style={{
+              background: loading ? '#9ca3af' : '#d97706',
+              color: 'white',
+              padding: '14px 28px',
+              border: 'none',
+              borderRadius: '8px',
+              cursor: loading ? 'not-allowed' : 'pointer',
+              fontWeight: '600',
+            }}
+          >
+            {loading ? 'Saving...' : 'Save as Draft'}
+          </button>
+
           <button
             type="submit"
             disabled={loading}
