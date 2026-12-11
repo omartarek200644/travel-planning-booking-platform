@@ -3,6 +3,8 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 
 type BudgetSummary = {
   displayCurrency: string;
@@ -30,9 +32,9 @@ export default function BudgetSummaryPage() {
     async function loadSummary() {
       try {
         const response = await fetch(
-          `/api/itineraries/${id}/budget-summary`,
-          { credentials: "include" }
-        );
+  `${API_URL}/api/itineraries/${id}/budget-summary`,
+  { credentials: "include" }
+);
 
         if (!response.ok) {
           throw new Error("Could not load budget summary.");
