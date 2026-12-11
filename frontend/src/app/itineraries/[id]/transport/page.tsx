@@ -25,6 +25,7 @@ type TransportCost = {
   toCity: string;
   amount: number;
   currency: string;
+mode: string;
 };
 
 type Itinerary = {
@@ -45,7 +46,8 @@ export default function TransportPage() {
   const [amount, setAmount] = useState("");
   const [currency, setCurrency] = useState("USD");
   const [editingId, setEditingId] = useState("");
-
+const [mode, setMode] = useState("");
+const [rateFetchedAt, setRateFetchedAt] = useState<string | null>(null);
   const [rates, setRates] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -86,7 +88,8 @@ export default function TransportPage() {
 
       if (ratesResponse.ok) {
         const ratesData = await ratesResponse.json();
-        setRates(ratesData.rates || ratesData);
+       setRates(ratesData.rates || ratesData);
+setRateFetchedAt(ratesData.fetchedAt || null);
       }
     } catch (err) {
       setError(
@@ -108,6 +111,7 @@ export default function TransportPage() {
     setAmount("");
     setCurrency("USD");
     setEditingId("");
+setMode("");
   }
 
   async function saveTransport(event: React.FormEvent<HTMLFormElement>) {
@@ -132,6 +136,7 @@ export default function TransportPage() {
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+         mode: mode.trim(),
           dayNumber: Number(dayNumber),
           fromCity,
           toCity,
@@ -169,7 +174,7 @@ export default function TransportPage() {
 
   async function deleteTransport(itemId: string) {
     if (!window.confirm("Delete this transportation cost?")) return;
-
+setMode(item.mode || "");
     setSaving(true);
     setError("");
     setMessage("");
@@ -237,7 +242,12 @@ export default function TransportPage() {
       <p style={{ color: "#666" }}>
         Manage transportation expenses between itinerary cities.
       </p>
-
+<p style={{ color: "#666", fontSize: "13px" }}>
+  Exchange rates last updated:{" "}
+  {rateFetchedAt
+    ? new Date(rateFetchedAt).toLocaleString()
+    : "Date unavailable"}
+</p>
       {error && <p style={{ color: "red" }}>{error}</p>}
       {message && <p style={{ color: "green" }}>{message}</p>}
 
@@ -251,6 +261,15 @@ export default function TransportPage() {
             <h2>{editingId ? "Edit Transport Cost" : "Add Transport Cost"}</h2>
 
             <form onSubmit={saveTransport}>
+              <label>Transport Mode</label>
+<input
+  type="text"
+  value={mode}
+  onChange={(event) => setMode(event.target.value)}
+  placeholder="Flight, Train, Bus, or Car"
+  required
+  style={inputStyle}
+/>
               <label>Itinerary Day</label>
               <select
                 value={dayNumber}
@@ -338,7 +357,9 @@ export default function TransportPage() {
                     <h3>
                       {item.fromCity} → {item.toCity}
                     </h3>
-
+<p>
+  <strong>Mode:</strong> {item.mode}
+</p>
                     <p>Day {item.dayNumber}</p>
                     <p>
                       Original cost: {item.amount} {item.currency}
