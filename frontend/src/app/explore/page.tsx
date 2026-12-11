@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import { useState } from "react";
@@ -24,14 +25,16 @@ export default function ExplorePage() {
   const [search, setSearch] = useState("");
   const [itineraries, setItineraries] = useState<PublicItinerary[]>([]);
   const [loading, setLoading] = useState(false);
+  const [cloningId, setCloningId] = useState("");
   const [searched, setSearched] = useState(false);
   const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
 
   async function handleSearch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
     setLoading(true);
     setError("");
+    setMessage("");
     setSearched(true);
 
     try {
@@ -47,12 +50,39 @@ export default function ExplorePage() {
       const data = await response.json();
       setItineraries(Array.isArray(data) ? data : []);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Something went wrong."
-      );
+      setError(err instanceof Error ? err.message : "Search failed.");
       setItineraries([]);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function cloneItinerary(id: string) {
+    setCloningId(id);
+    setError("");
+    setMessage("");
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/itineraries/${id}/clone`,
+        {
+          method: "POST",
+          credentials: "include",
+        }
+      );
+
+      if (!response.ok) {
+        const details = await response.text();
+        throw new Error(details || "Unable to clone itinerary.");
+      }
+
+      setMessage("Itinerary cloned successfully! You can find it in My Itineraries.");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Cloning failed."
+      );
+    } finally {
+      setCloningId("");
     }
   }
 
@@ -74,22 +104,17 @@ export default function ExplorePage() {
           placeholder="Search by destination, country, or title..."
           style={inputStyle}
         />
-
         <button type="submit" disabled={loading}>
           {loading ? "Searching..." : "Search"}
         </button>
       </form>
 
-      {error && (
-        <p style={{ color: "red", marginTop: "20px" }}>{error}</p>
-      )}
-
+      {error && <p style={{ color: "red" }}>{error}</p>}
+      {message && <p style={{ color: "green" }}>{message}</p>}
       {loading && <p>Loading itineraries...</p>}
 
       {!loading && searched && !error && itineraries.length === 0 && (
-        <p style={{ marginTop: "25px" }}>
-          No public itineraries found. Try another search.
-        </p>
+        <p>No public itineraries found. Try another search.</p>
       )}
 
       <section style={gridStyle}>
@@ -99,9 +124,7 @@ export default function ExplorePage() {
               {trip.title}
             </h2>
 
-            <p>
-              <strong>Country:</strong> {trip.country}
-            </p>
+            <p><strong>Country:</strong> {trip.country}</p>
 
             <p>
               <strong>Start Date:</strong>{" "}
@@ -127,12 +150,19 @@ export default function ExplorePage() {
               </p>
             )}
 
-            <Link
-              href={`/itineraries/${trip._id}`}
-              style={linkStyle}
-            >
-              View Itinerary
-            </Link>
+            <div style={{ display: "flex", gap: "16px", marginTop: "18px" }}>
+              <Link href={`/itineraries/${trip._id}`} style={linkStyle}>
+                View Itinerary
+              </Link>
+
+              <button
+                type="button"
+                disabled={cloningId === trip._id}
+                onClick={() => cloneItinerary(trip._id)}
+              >
+                {cloningId === trip._id ? "Cloning..." : "Clone Itinerary"}
+              </button>
+            </div>
           </article>
         ))}
       </section>
@@ -172,8 +202,6 @@ const cardStyle: React.CSSProperties = {
 };
 
 const linkStyle: React.CSSProperties = {
-  display: "inline-block",
-  marginTop: "18px",
   color: "#2563eb",
   textDecoration: "underline",
 };
