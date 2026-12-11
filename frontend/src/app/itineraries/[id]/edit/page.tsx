@@ -113,8 +113,8 @@ export default function EditItineraryPage() {
         throw new Error(message || "Failed to update itinerary.");
       }
 
-      router.push("/itineraries");
-      router.refresh();
+     router.push(`/itineraries/${id}`);
+router.refresh();
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Something went wrong."
