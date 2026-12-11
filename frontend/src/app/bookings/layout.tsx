@@ -1,10 +1,9 @@
-import { Suspense, type ReactNode } from 'react';
-import RequireAuth from '@/components/RequireAuth';
+import { RouteGuard } from '@/lib/route-guards';
 
-export default function Layout({ children }: { children: ReactNode }) {
+export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <Suspense fallback={<p className="p-6">Checking your session...</p>}>
-      <RequireAuth>{children}</RequireAuth>
-    </Suspense>
+    <RouteGuard requireAuth allowedRoles={['user']}>
+      {children}
+    </RouteGuard>
   );
 }

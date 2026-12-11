@@ -1,7 +1,10 @@
 'use client';
 
+import { useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
+import { roleHome } from '@/lib/role-home';
 
 const features = [
   {
@@ -20,6 +23,18 @@ const features = [
 
 export default function HomePage() {
   const { user, loading } = useAuth();
+  const router = useRouter();
+  const isWorkspaceRole = !!user && user.role !== 'user';
+
+  // Moderators and admins don't use the traveler home page: send them to their workspace.
+  useEffect(() => {
+    if (!loading && user && user.role !== 'user') {
+      router.replace(roleHome(user.role));
+    }
+  }, [loading, user, router]);
+
+  if (isWorkspaceRole) return null;
+
   const firstName = user?.firstName ?? user?.fullName ?? 'traveller';
 
   return (

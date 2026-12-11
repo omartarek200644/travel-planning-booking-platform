@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth-context';
 import { RouteGuard } from '@/lib/route-guards';
+import { roleHome } from '@/lib/role-home';
 import styles from './auth-form.module.css';
 
 // Only allow in-site paths, so the link can't send users to another website.
@@ -26,10 +27,10 @@ function LoginPageContent() {
   const [error, setError] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
-  // Once login succeeds, the context gives us a user. Send them to the page they came from.
+  // Once login succeeds: go back to the page they came from, or to their role's home.
   useEffect(() => {
     if (submitted && user) {
-      router.push(safeNext(nextParam));
+      router.push(nextParam ? safeNext(nextParam) : roleHome(user.role));
       router.refresh();
     }
   }, [submitted, user, nextParam, router]);
@@ -90,7 +91,7 @@ function LoginPageContent() {
               aria-describedby="email-hint"
             />
             <span id="email-hint" className={styles.hint}>
-              We'll never share your email
+              We&apos;ll never share your email
             </span>
           </div>
 
@@ -122,7 +123,7 @@ function LoginPageContent() {
         </form>
 
         <p className={styles.footer}>
-          Don't have an account?{' '}
+          Don&apos;t have an account?{' '}
           <Link href="/register" className={styles.link}>
             Create one
           </Link>
@@ -155,7 +156,7 @@ function LoginPageContent() {
           <li>
             <button
               type="button"
-              onClick={() => { setEmail('airline.mod@test.com'); setPassword('SecurePass123'); }}
+              onClick={() => { setEmail('airline.m1@test.com'); setPassword('SecurePass123'); }}
               className={styles.demoBtn}
               disabled={loading}
             >

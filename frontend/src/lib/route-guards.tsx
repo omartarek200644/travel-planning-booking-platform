@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuth } from './auth-context';
+import { roleHome } from './role-home';
 
 interface RouteGuardProps {
   children: React.ReactNode;
@@ -25,17 +26,17 @@ export function RouteGuard({
     if (loading) return;
 
     if (requireAuth && !user) {
-      router.push(`/login?redirect=${encodeURIComponent(pathname)}`);
+      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
       return;
     }
 
     if (requireGuest && user) {
-      router.push('/');
+      router.replace(roleHome(user.role));
       return;
     }
 
     if (allowedRoles && user && !allowedRoles.includes(user.role)) {
-      router.push('/');
+      router.replace(roleHome(user.role));
       return;
     }
   }, [user, loading, requireAuth, requireGuest, allowedRoles, router, pathname]);
