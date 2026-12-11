@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -35,6 +36,7 @@ export default function DayManagementPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [draggedDayId, setDraggedDayId] = useState<string | null>(null);
 
   const loadDays = useCallback(async () => {
     try {
@@ -154,6 +156,32 @@ export default function DayManagementPage() {
     }
   }
 
+  async function saveNewOrder(newDays: ItineraryDay[]) {
+    const previousDays = [...days];
+
+    setDays(newDays);
+    setSaving(true);
+    setError("");
+
+    try {
+      await sendRequest(
+        `/api/itineraries/${id}/days/reorder`,
+        "PATCH",
+        { dayIds: newDays.map((day) => day._id) }
+      );
+
+      await loadDays();
+    } catch (err) {
+      setDays(previousDays);
+      setError(
+        err instanceof Error ? err.message : "Could not reorder days."
+      );
+    } finally {
+      setSaving(false);
+      setDraggedDayId(null);
+    }
+  }
+
   async function moveDay(index: number, direction: number) {
     const newDays = [...days];
     const targetIndex = index + direction;
@@ -167,24 +195,32 @@ export default function DayManagementPage() {
       newDays[index],
     ];
 
-    setSaving(true);
-    setError("");
+    await saveNewOrder(newDays);
+  }
 
-    try {
-      await sendRequest(
-        `/api/itineraries/${id}/days/reorder`,
-        "PATCH",
-        { dayIds: newDays.map((day) => day._id) }
-      );
-
-      await loadDays();
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not reorder days."
-      );
-    } finally {
-      setSaving(false);
+  function handleDrop(targetDayId: string) {
+    if (!draggedDayId || draggedDayId === targetDayId || saving) {
+      setDraggedDayId(null);
+      return;
     }
+
+    const newDays = [...days];
+    const draggedIndex = newDays.findIndex(
+      (day) => day._id === draggedDayId
+    );
+    const targetIndex = newDays.findIndex(
+      (day) => day._id === targetDayId
+    );
+
+    if (draggedIndex === -1 || targetIndex === -1) {
+      setDraggedDayId(null);
+      return;
+    }
+
+    const [draggedDay] = newDays.splice(draggedIndex, 1);
+    newDays.splice(targetIndex, 0, draggedDay);
+
+    void saveNewOrder(newDays);
   }
 
   function changeDay(
@@ -217,9 +253,16 @@ export default function DayManagementPage() {
         Add, edit, delete, and reorder your itinerary days.
       </p>
 
+      <p style={{ color: "#2563eb", fontSize: "14px" }}>
+        Tip: Drag a day and drop it above or below another day to change
+        the order.
+      </p>
+
       {error && (
         <p style={{ color: "red", margin: "16px 0" }}>{error}</p>
       )}
+
+      {saving && <p>Saving changes...</p>}
 
       <section style={sectionStyle}>
         <h2>Add a New Day</h2>
@@ -264,8 +307,26 @@ export default function DayManagementPage() {
           <p>No days have been added yet.</p>
         ) : (
           days.map((day, index) => (
-            <article key={day._id} style={dayStyle}>
-              <h3>Day {day.dayNumber}</h3>
+            <article
+              key={day._id}
+              style={{
+                ...dayStyle,
+                opacity: draggedDayId === day._id ? 0.5 : 1,
+                background:
+                  draggedDayId === day._id ? "#f0f4ff" : "transparent",
+              }}
+              draggable={!saving}
+              onDragStart={() => setDraggedDayId(day._id)}
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={() => handleDrop(day._id)}
+              onDragEnd={() => setDraggedDayId(null)}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <span style={{ cursor: "grab", fontSize: 22 }} title="Drag to reorder">
+                  ⠿
+                </span>
+                <h3>Day {day.dayNumber} – {day.city}</h3>
+              </div>
 
               <label>City</label>
               <select
@@ -348,8 +409,10 @@ const sectionStyle: React.CSSProperties = {
 };
 
 const dayStyle: React.CSSProperties = {
-  padding: "20px 0",
+  padding: "20px",
   borderBottom: "1px solid #ddd",
+  borderRadius: "8px",
+  marginBottom: "8px",
 };
 
 const inputStyle: React.CSSProperties = {
