@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { apiFetch, ApiError } from '@/lib/api';
+import { refundLine } from '@/lib/refund';
 
 type BookingSummary = {
   bookingId: string;
@@ -40,6 +41,7 @@ function BookingRow({ b, onChanged }: { b: BookingSummary; onChanged: () => void
 
   const isConfirmed = b.status === 'CONFIRMED';
   const isPending = b.status === 'PENDING_PAYMENT';
+  const isCancelled = b.status === 'CANCELLED';
 
   async function startCancel() {
     setBusy(true);
@@ -81,10 +83,8 @@ function BookingRow({ b, onChanged }: { b: BookingSummary; onChanged: () => void
             {new Date(b.departureAt).toLocaleString()}
           </p>
           <p className="text-sm">Status: {b.status}</p>
-          {b.refundStatus && (
-            <p className="text-sm">
-              Refund: {(b.refundAmount ?? 0).toFixed(2)} USD · {b.refundStatus}
-            </p>
+          {isCancelled && (
+            <p className="text-sm">Refund: {refundLine(b.refundAmount, b.refundStatus)}</p>
           )}
         </div>
         <div className="text-right space-y-2">

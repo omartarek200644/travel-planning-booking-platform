@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { apiFetch, ApiError } from '@/lib/api';
+import { refundLine } from '@/lib/refund';
 
 type Passenger = {
   fullName: string;
@@ -125,11 +126,11 @@ function BookingDetailsContent() {
             Cancelled: {new Date(booking.cancelledAt).toLocaleString()}
           </p>
           <p className="text-sm">
-            Refund: {(booking.refundAmount ?? 0).toFixed(2)} USD ({booking.refundPercent ?? 0}%)
+            Refund: {refundLine(booking.refundAmount, booking.refundStatus)}
           </p>
-          {booking.refundStatus && (
-            <p className="text-sm">Refund status: {booking.refundStatus}</p>
-          )}
+          <p className="text-sm text-gray-400">
+            Refund rate: {booking.refundPercent ?? 0}%
+          </p>
         </section>
       )}
 
