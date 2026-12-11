@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -9,8 +10,9 @@ const API_URL =
 
 type Activity = {
   _id: string;
-  title: string;
+  name: string;
   description?: string;
+  time?: string;
   cost?: number;
   images?: string[];
 };
@@ -29,8 +31,9 @@ export default function ActivityManagementPage() {
 
   const [days, setDays] = useState<ItineraryDay[]>([]);
   const [selectedDay, setSelectedDay] = useState("");
-  const [title, setTitle] = useState("");
+  const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [time, setTime] = useState("");
   const [cost, setCost] = useState("0");
   const [editingId, setEditingId] = useState("");
   const [loading, setLoading] = useState(true);
@@ -38,46 +41,45 @@ export default function ActivityManagementPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  
-const loadDays = useCallback(async () => {
-  try {
-    setError("");
+  const loadDays = useCallback(async () => {
+    try {
+      setError("");
 
-    const response = await fetch(
-      `${API_URL}/api/itineraries/${id}`,
-      { credentials: "include" }
-    );
+      const response = await fetch(
+        `${API_URL}/api/itineraries/${id}`,
+        { credentials: "include" }
+      );
 
-    if (!response.ok) {
-      throw new Error("Unable to load itinerary.");
-    }
-
-    const data = await response.json();
-
-    const itineraryDays = (data.days || []).map(
-      (day: ItineraryDay) => ({
-        ...day,
-        activities: day.activities || [],
-      })
-    );
-
-    setDays(itineraryDays);
-
-    setSelectedDay((current) => {
-      if (itineraryDays.some((day: ItineraryDay) => day._id === current)) {
-        return current;
+      if (!response.ok) {
+        throw new Error("Unable to load itinerary.");
       }
 
-      return itineraryDays[0]?._id || "";
-    });
-  } catch (err) {
-    setError(
-      err instanceof Error ? err.message : "Something went wrong."
-    );
-  } finally {
-    setLoading(false);
-  }
-}, [id]);
+      const data = await response.json();
+
+      const itineraryDays = (data.days || []).map(
+        (day: ItineraryDay) => ({
+          ...day,
+          activities: day.activities || [],
+        })
+      );
+
+      setDays(itineraryDays);
+
+      setSelectedDay((current) => {
+        if (itineraryDays.some((day: ItineraryDay) => day._id === current)) {
+          return current;
+        }
+
+        return itineraryDays[0]?._id || "";
+      });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Something went wrong."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
 
   useEffect(() => {
     if (id) loadDays();
@@ -86,8 +88,9 @@ const loadDays = useCallback(async () => {
   const currentDay = days.find((day) => day._id === selectedDay);
 
   function resetForm() {
-    setTitle("");
+    setName("");
     setDescription("");
+    setTime("");
     setCost("0");
     setEditingId("");
   }
@@ -105,8 +108,9 @@ const loadDays = useCallback(async () => {
     setMessage("");
 
     const payload = {
-      title,
+      name,
       description,
+      time: time || undefined,
       cost: Number(cost),
     };
 
@@ -140,8 +144,9 @@ const loadDays = useCallback(async () => {
 
   function editActivity(activity: Activity) {
     setEditingId(activity._id);
-    setTitle(activity.title || "");
+    setName(activity.name || "");
     setDescription(activity.description || "");
+    setTime(activity.time || "");
     setCost(String(activity.cost ?? 0));
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -179,10 +184,7 @@ const loadDays = useCallback(async () => {
     }
   }
 
-  async function uploadImage(
-    activityId: string,
-    file: File
-  ) {
+  async function uploadImage(activityId: string, file: File) {
     if (!["image/jpeg", "image/png"].includes(file.type)) {
       setError("Only JPG and PNG images are allowed.");
       return;
@@ -225,6 +227,52 @@ const loadDays = useCallback(async () => {
     }
   }
 
+  function getImageName(imageUrl: string) {
+    const cleanUrl = imageUrl.split("?")[0].split("#")[0];
+    const encodedName = cleanUrl.split("/").pop();
+
+    if (!encodedName) {
+      throw new Error("Unable to identify the image filename.");
+    }
+
+    return decodeURIComponent(encodedName);
+  }
+
+  async function deleteImage(activityId: string, imageUrl: string) {
+    if (!window.confirm("Are you sure you want to delete this image?")) {
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const imageName = getImageName(imageUrl);
+
+      const response = await fetch(
+        `${API_URL}/api/itineraries/${id}/days/${selectedDay}/activities/${activityId}/images/${encodeURIComponent(imageName)}`,
+        {
+          method: "DELETE",
+          credentials: "include",
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(await response.text() || "Unable to delete image.");
+      }
+
+      setMessage("Image deleted successfully.");
+      await loadDays();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to delete image."
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
   if (loading) {
     return <main style={{ padding: "40px" }}>Loading activities...</main>;
   }
@@ -240,7 +288,7 @@ const loadDays = useCallback(async () => {
       </h1>
 
       <p style={{ color: "#666" }}>
-        Add activities, edit details, delete activities, and upload images.
+        Add activities, edit details, delete activities, and manage images.
       </p>
 
       {error && <p style={{ color: "red" }}>{error}</p>}
@@ -275,10 +323,10 @@ const loadDays = useCallback(async () => {
             <h2>{editingId ? "Edit Activity" : "Add New Activity"}</h2>
 
             <form onSubmit={saveActivity}>
-              <label>Activity Title</label>
+              <label>Activity Name</label>
               <input
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
                 required
                 style={inputStyle}
               />
@@ -288,6 +336,15 @@ const loadDays = useCallback(async () => {
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
                 rows={3}
+                style={inputStyle}
+              />
+
+              <label>Time</label>
+              <input
+                type="text"
+                value={time}
+                onChange={(event) => setTime(event.target.value)}
+                placeholder="Example: 10:30 AM"
                 style={inputStyle}
               />
 
@@ -329,27 +386,66 @@ const loadDays = useCallback(async () => {
             ) : (
               currentDay.activities.map((activity) => (
                 <article key={activity._id} style={activityStyle}>
-                  <h3>{activity.title}</h3>
+                  <h3>{activity.name}</h3>
+
                   <p>{activity.description}</p>
+
+                  {activity.time && (
+                    <p>
+                      <strong>Time:</strong> {activity.time}
+                    </p>
+                  )}
+
                   <p>
                     <strong>Cost:</strong> {activity.cost ?? 0}
                   </p>
 
-                  {activity.images?.map((image, index) => (
-                    <a
-                      key={`${image}-${index}`}
-                      href={image}
-                      target="_blank"
-                      rel="noreferrer"
-                      style={{ marginRight: "10px" }}
-                    >
-                      View Image {index + 1}
-                    </a>
-                  ))}
+                  {activity.images && activity.images.length > 0 && (
+                    <div style={{ marginTop: "15px" }}>
+                      <strong>Activity Images</strong>
 
-                  <div style={{ display: "flex", gap: "10px", marginTop: "15px", flexWrap: "wrap" }}>
+                      {activity.images.map((image, index) => (
+                        <div
+                          key={`${image}-${index}`}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "12px",
+                            marginTop: "10px",
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          <a
+                            href={image}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            View Image {index + 1}
+                          </a>
+
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() => deleteImage(activity._id, image)}
+                          >
+                            Delete Image
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: "10px",
+                      marginTop: "15px",
+                      flexWrap: "wrap",
+                    }}
+                  >
                     <button
                       type="button"
+                      disabled={saving}
                       onClick={() => editActivity(activity)}
                     >
                       Edit
@@ -360,7 +456,7 @@ const loadDays = useCallback(async () => {
                       disabled={saving}
                       onClick={() => deleteActivity(activity._id)}
                     >
-                      Delete
+                      Delete Activity
                     </button>
 
                     <label style={{ cursor: "pointer" }}>
@@ -380,8 +476,8 @@ const loadDays = useCallback(async () => {
                   </div>
 
                   <p style={{ fontSize: "12px", color: "#666" }}>
-  JPG/PNG images only. Maximum file size: 5 MB per image.
-</p>
+                    JPG/PNG images only. Maximum file size: 5 MB per image.
+                  </p>
                 </article>
               ))
             )}
