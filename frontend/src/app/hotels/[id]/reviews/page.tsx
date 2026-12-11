@@ -2,6 +2,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useAuth } from '../../../../lib/auth-context';
 import { useParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -68,7 +69,7 @@ async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api';
 
   if (!apiUrl) {
     throw new Error('API URL is not configured.');
@@ -143,6 +144,9 @@ export default function HotelReviewsPage() {
   const params = useParams<{ id: string }>();
 
   const hotelId = params.id;
+  const { user, loading: authLoading } = useAuth();
+  const userId = user?.id;
+  const loginUrl = `/login?redirect=${encodeURIComponent(`/hotels/${encodeURIComponent(hotelId)}/reviews`)}`;
 
   const [hotel, setHotel] =
     useState<Hotel | null>(null);
@@ -284,10 +288,17 @@ export default function HotelReviewsPage() {
     }
 
     loadReviews();
-    loadBookings();
+    if (!authLoading && userId) {
+      loadBookings();
+    } else {
+      setBookings([]);
+      setBookingId('');
+      setBookingError('');
+      setBookingsLoading(false);
+    }
 
     return () => controller.abort();
-  }, [hotelId, refresh]);
+  }, [hotelId, refresh, authLoading, userId]);
 
   const reviewedBookings = new Set(
     (reviews?.reviews || []).map(
@@ -332,6 +343,8 @@ export default function HotelReviewsPage() {
   });
 
   const canSubmit =
+    !authLoading &&
+    Boolean(userId) &&
     !loading &&
     !bookingsLoading &&
     !submitting &&
@@ -573,11 +586,17 @@ export default function HotelReviewsPage() {
           stay can submit a review.
         </p>
 
-        {bookingsLoading && (
+        {authLoading && <p role="status">Checking authentication...</p>}
+
+        {!authLoading && !userId && (
+          <p><Link href={loginUrl} style={buttonStyle}>Sign in to write a review</Link></p>
+        )}
+
+        {!authLoading && userId && bookingsLoading && (
           <p>Checking eligible reservations...</p>
         )}
 
-        {bookingError && (
+        {!authLoading && userId && bookingError && (
           <p
             role="alert"
             style={{ color: '#b91c1c' }}
@@ -586,7 +605,9 @@ export default function HotelReviewsPage() {
           </p>
         )}
 
-        {!loading &&
+        {!authLoading &&
+          userId &&
+          !loading &&
           !error &&
           !bookingsLoading &&
           !bookingError &&
@@ -606,7 +627,9 @@ export default function HotelReviewsPage() {
             </div>
           )}
 
-        {!loading &&
+        {!authLoading &&
+          userId &&
+          !loading &&
           !error &&
           !bookingsLoading &&
           !bookingError &&

@@ -3,7 +3,6 @@ import Link from 'next/link';
 import { getBlogPost } from '../../../lib/blog-api';
 import BlogPostDetailsClient from './BlogPostDetailsClient';
 
-export const revalidate = 60;
 
 interface BlogPostPageProps {
   params: {
