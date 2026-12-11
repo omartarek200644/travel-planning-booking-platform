@@ -182,6 +182,30 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
+  // FLT-25: full booking details for the owner, in any status.
+  async getDetails(userId: string, bookingId: string) {
+    const booking = await this.findOwnedBooking(userId, bookingId);
+    const flight = await this.flights.findById(booking.flightId).lean();
+    return {
+      bookingId: String(booking._id),
+      reference: booking.reference ?? null,
+      status: booking.status,
+      flightNumber: flight?.flightNumber ?? 'Unknown',
+      departureTime: flight?.departureTime ?? null,
+      arrivalTime: flight?.arrivalTime ?? null,
+      cabinClass: booking.cabinClass,
+      seats: booking.seats,
+      passengers: booking.passengers,
+      baggageFee: booking.baggageFee,
+      totalPrice: booking.totalPrice,
+      confirmedAt: booking.confirmedAt ?? null,
+      cancelledAt: booking.cancelledAt ?? null,
+      refundPercent: booking.refundPercent ?? null,
+      refundAmount: booking.refundAmount ?? null,
+      refundStatus: booking.refundStatus ?? null,
+    };
+  }
+
   // FLT-23: confirmation details, only for the booking owner.
   async getConfirmation(userId: string, bookingId: string) {
     const booking = await this.findOwnedBooking(userId, bookingId);

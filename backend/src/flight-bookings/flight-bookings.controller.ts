@@ -36,6 +36,12 @@ export class FlightBookingsController {
     return this.service.getConfirmation(userId, id);
   }
 
+  // FLT-25: full booking details, available for any status the user owns.
+  @Get(':id/details')
+  details(@CurrentUser('sub') userId: string, @Param('id') id: string) {
+    return this.service.getDetails(userId, id);
+  }
+
   @Get(':id/eticket')
   async eticket(
     @CurrentUser('sub') userId: string,

@@ -89,9 +89,9 @@ function BookingRow({ b, onChanged }: { b: BookingSummary; onChanged: () => void
         </div>
         <div className="text-right space-y-2">
           <p>{b.totalPrice.toFixed(2)} USD</p>
-          {isConfirmed && (
-            <Link href={`/confirmation?bookingId=${b.bookingId}`} className="inline-block underline">
-              View booking
+          {!isPending && (
+            <Link href={`/bookings/${b.bookingId}`} className="inline-block underline">
+              View details
             </Link>
           )}
           {isPending && (
