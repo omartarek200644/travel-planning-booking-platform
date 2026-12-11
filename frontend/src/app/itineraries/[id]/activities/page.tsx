@@ -194,7 +194,14 @@ export default function ActivityManagementPage() {
       setError("Image size must not exceed 5 MB.");
       return;
     }
+const activity = currentDay?.activities.find(
+  (item) => item._id === activityId
+);
 
+if ((activity?.images?.length ?? 0) >= 5) {
+  setError("An activity can have a maximum of 5 images.");
+  return;
+}
     const formData = new FormData();
     formData.append("image", file);
 
@@ -464,7 +471,7 @@ export default function ActivityManagementPage() {
                       <input
                         type="file"
                         accept="image/jpeg,image/png"
-                        disabled={saving}
+                       disabled={saving || (activity.images?.length ?? 0) >= 5}
                         onChange={(event) => {
                           const file = event.target.files?.[0];
                           if (file) uploadImage(activity._id, file);
