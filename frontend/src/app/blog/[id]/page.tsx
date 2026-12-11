@@ -1,11 +1,6 @@
 
 import Link from 'next/link';
-
-import {
-  getBlogPost,
-  getBlogComments,
-} from '../../../lib/blog-api';
-
+import { getBlogPost } from '../../../lib/blog-api';
 import BlogPostDetailsClient from './BlogPostDetailsClient';
 
 export const revalidate = 60;
@@ -20,34 +15,33 @@ export default async function BlogPostPage({
   params,
 }: BlogPostPageProps) {
   try {
-    const [post, comments] = await Promise.all([
-      getBlogPost(params.id),
-      getBlogComments(params.id),
-    ]);
+    const post = await getBlogPost(params.id);
 
-    return (
-      <BlogPostDetailsClient
-        initialPost={post}
-        initialComments={comments}
-      />
-    );
+    return <BlogPostDetailsClient initialPost={post} />;
   } catch (error) {
     console.error('Failed to load blog post:', error);
 
     return (
-      <main className="min-h-screen flex flex-col items-center justify-center gap-4 px-6">
-        <h1 className="text-2xl font-bold text-gray-900">
-          Post Not Available
-        </h1>
+      <main
+        style={{
+          maxWidth: '850px',
+          margin: '0 auto',
+          padding: '40px 24px',
+          color: '#1f2937',
+        }}
+      >
+        <h1>Post Not Available</h1>
 
-        <p className="text-gray-600">
-          This post could not be loaded. It may have been removed or is
-          temporarily unavailable.
+        <p>
+          This blog post could not be found or is currently unavailable.
         </p>
 
         <Link
           href="/blog"
-          className="text-blue-600 hover:underline"
+          style={{
+            color: '#2563eb',
+            textDecoration: 'none',
+          }}
         >
           Back to Blog
         </Link>
