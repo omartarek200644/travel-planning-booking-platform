@@ -6,11 +6,12 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 
 import {
-  getBlogPost,
+  getMyPosts,
   updateBlogPost,
   uploadBlogImages,
   removeBlogImage,
   type BlogPost,
+  type PostStatus,
 } from '../../../../lib/blog-api';
 
 import { useAuth } from '../../../../lib/auth-context';
@@ -26,6 +27,8 @@ export default function EditBlogPostPage() {
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [tags, setTags] = useState('');
+  const [status, setStatus] = useState<PostStatus>('draft');
+
   const [newImages, setNewImages] = useState<File[]>([]);
   const [removedImages, setRemovedImages] = useState<string[]>([]);
 
@@ -33,17 +36,29 @@ export default function EditBlogPostPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
+  // Load the user's own posts, including drafts
   useEffect(() => {
     async function loadPost() {
       try {
-        const data = await getBlogPost(postId);
+        const myPosts = await getMyPosts();
+
+        const data = myPosts.find(
+          (item) => item._id === postId,
+        );
+
+        if (!data) {
+          setError(
+            'Post not found or you are not authorized to edit it.',
+          );
+          return;
+        }
 
         const authorId =
           typeof data.author === 'string'
             ? data.author
             : data.author._id || data.author.id;
 
-        if (!user || authorId !== user.id) {
+        if (!user || String(authorId) !== String(user.id)) {
           setError('You are not authorized to edit this post.');
           return;
         }
@@ -51,7 +66,8 @@ export default function EditBlogPostPage() {
         setPost(data);
         setTitle(data.title);
         setContent(data.content);
-        setTags(data.tags.join(', '));
+        setTags((data.tags || []).join(', '));
+        setStatus(data.status);
       } catch (err) {
         setError(
           err instanceof Error
@@ -70,6 +86,7 @@ export default function EditBlogPostPage() {
     }
   }, [postId, user, router]);
 
+  // Select and validate new images
   function handleImageChange(
     event: React.ChangeEvent<HTMLInputElement>,
   ) {
@@ -101,17 +118,20 @@ export default function EditBlogPostPage() {
     event.target.value = '';
   }
 
+  // Remove an existing image
   function handleRemoveExistingImage(image: string) {
     setRemovedImages((current) => [...current, image]);
   }
 
+  // Remove a newly selected image
   function handleRemoveNewImage(index: number) {
     setNewImages((current) =>
       current.filter((_, i) => i !== index),
     );
   }
 
-  async function handleSave(event: React.FormEvent) {
+  // Save post changes
+  async function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
 
@@ -130,14 +150,20 @@ export default function EditBlogPostPage() {
       return;
     }
 
+    if (postTags.some((tag) => tag.length > 30)) {
+      setError('Each tag must be 30 characters or less.');
+      return;
+    }
+
     setSaving(true);
 
     try {
-      // Update post information
+      // Update post information and status
       await updateBlogPost(postId, {
         title: title.trim(),
         content: content.trim(),
         tags: postTags,
+        status,
       });
 
       // Remove selected existing images
@@ -150,7 +176,12 @@ export default function EditBlogPostPage() {
         await uploadBlogImages(postId, newImages);
       }
 
-      router.push(`/blog/${postId}`);
+      // Redirect according to post status
+      if (status === 'draft') {
+        router.push('/blog/my-posts');
+      } else {
+        router.push(`/blog/${postId}`);
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -172,14 +203,23 @@ export default function EditBlogPostPage() {
 
   if (error && !post) {
     return (
-      <main style={{ padding: '60px 24px', textAlign: 'center' }}>
+      <main
+        style={{
+          padding: '60px 24px',
+          textAlign: 'center',
+        }}
+      >
         <h2 style={{ fontSize: '24px', fontWeight: 'bold' }}>
           Unable to edit post
         </h2>
+
         <p style={{ color: '#dc2626', margin: '15px' }}>
           {error}
         </p>
-        <Link href="/blog">Back to Blog</Link>
+
+        <Link href="/blog/my-posts">
+          Back to My Posts
+        </Link>
       </main>
     );
   }
@@ -209,13 +249,13 @@ export default function EditBlogPostPage() {
       }}
     >
       <Link
-        href={`/blog/${postId}`}
+        href="/blog/my-posts"
         style={{
           color: '#2563eb',
           textDecoration: 'none',
         }}
       >
-        ← Back to Post
+        ← Back to My Posts
       </Link>
 
       <h1
@@ -230,7 +270,7 @@ export default function EditBlogPostPage() {
       </h1>
 
       <p style={{ color: '#6b7280', marginBottom: '30px' }}>
-        Update your travel story and manage its images.
+        Update your travel story, manage its images, and change its status.
       </p>
 
       <form onSubmit={handleSave}>
@@ -324,8 +364,39 @@ export default function EditBlogPostPage() {
           />
 
           <small style={{ color: '#6b7280' }}>
-            Separate tags with commas. Maximum 5 tags.
+            Separate tags with commas. Maximum 5 tags, 30 characters each.
           </small>
+        </div>
+
+        {/* POST STATUS */}
+
+        <div style={{ marginBottom: '25px' }}>
+          <label
+            htmlFor="status"
+            style={{
+              display: 'block',
+              fontWeight: '600',
+              marginBottom: '10px',
+            }}
+          >
+            Post Status
+          </label>
+
+          <select
+            id="status"
+            value={status}
+            onChange={(e) => setStatus(e.target.value as PostStatus)}
+            style={{
+              width: '100%',
+              padding: '14px',
+              border: '1px solid #d1d5db',
+              borderRadius: '8px',
+              background: 'white',
+            }}
+          >
+            <option value="draft">Draft</option>
+            <option value="published">Published</option>
+          </select>
         </div>
 
         {/* EXISTING IMAGES */}
@@ -342,7 +413,7 @@ export default function EditBlogPostPage() {
               gap: '15px',
             }}
           >
-            {post.images
+            {(post.images || [])
               .filter((image) => !removedImages.includes(image))
               .map((image) => (
                 <div key={image}>
@@ -374,7 +445,7 @@ export default function EditBlogPostPage() {
               ))}
           </div>
 
-          {post.images.length === removedImages.length && (
+          {(post.images || []).length === removedImages.length && (
             <p style={{ color: '#6b7280' }}>
               No current images.
             </p>
@@ -473,11 +544,15 @@ export default function EditBlogPostPage() {
               fontWeight: '600',
             }}
           >
-            {saving ? 'Saving...' : 'Save Changes'}
+            {saving
+              ? 'Saving...'
+              : status === 'draft'
+                ? 'Save Draft'
+                : 'Publish Post'}
           </button>
 
           <Link
-            href={`/blog/${postId}`}
+            href="/blog/my-posts"
             style={{
               padding: '14px 28px',
               border: '1px solid #d1d5db',
