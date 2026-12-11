@@ -63,6 +63,7 @@ Source files and Git branch verified. Preliminary security pattern check passed.
 MEMBER 5 – ITINERARY FRONTEND
 
 Student: mark emad william
+AI Tool: ChatGPT
 Date: 2026-12-11
 
 Related Requirements:
@@ -133,3 +134,14 @@ Reused the backend daily budget summary to calculate
 and display the budget subtotal for each city group.
 
 ================================================
+Member 5 – Additional Milestone 2 Work
+
+ITN-25 – Hotel Search from Itinerary
+AI assistance: Connected itinerary city groups to the existing hotel search page.
+Implementation: Added a link that passes the city and itinerary dates to the hotel search page.
+
+ITN-26 – Flight Search from Itinerary
+AI assistance: Implemented an itinerary flight-search page.
+Implementation: Groups consecutive itinerary days by city, loads available airports, allows airport selection, and redirects to the existing flight search page using IATA airport codes.
+
+Student contribution: Reviewed the existing frontend and backend code, created and updated the GitHub files, and committed the changes.
