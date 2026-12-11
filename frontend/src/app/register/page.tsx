@@ -18,6 +18,7 @@ function RegisterPageContent() {
     password: '',
     confirmPassword: '',
   });
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [error, setError] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -54,6 +55,11 @@ function RegisterPageContent() {
       return;
     }
 
+    if (!termsAccepted) {
+      setError('You must accept the terms and privacy policy.');
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -66,6 +72,7 @@ function RegisterPageContent() {
           lastName,
           email,
           password,
+          termsAccepted,
         }),
         credentials: 'include',
       });
@@ -194,6 +201,19 @@ function RegisterPageContent() {
               disabled={loading || authLoading}
             />
           </div>
+
+          <label className={styles.label}>
+            <input
+              type="checkbox"
+              checked={termsAccepted}
+              onChange={(e) => {
+                setTermsAccepted(e.target.checked);
+                if (error) setError('');
+              }}
+              disabled={loading || authLoading}
+            />{' '}
+            I accept the terms and privacy policy.
+          </label>
 
           <button
             type="submit"

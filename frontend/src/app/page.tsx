@@ -1,76 +1,98 @@
+'use client';
+
 import Link from 'next/link';
+import { useAuth } from '@/lib/auth-context';
+
+const features = [
+  {
+    title: 'Secure payment',
+    text: 'Pay by card through Stripe. Your card details never reach our server.',
+  },
+  {
+    title: 'Instant confirmation',
+    text: 'Get your booking reference and e-ticket as soon as your payment clears.',
+  },
+  {
+    title: 'Clear refunds',
+    text: 'See your refund amount before you cancel, then track its status afterwards.',
+  },
+];
 
 export default function HomePage() {
+  const { user, loading } = useAuth();
+  const firstName = user?.firstName ?? user?.fullName ?? 'traveller';
+
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
-      <section className="py-20 px-4">
-        <div className="container mx-auto max-w-4xl text-center">
-          <h1 className="text-4xl md:text-5xl font-bold text-gray-900 dark:text-white mb-6">
-            Plan Your Perfect Trip
-          </h1>
-          <p className="text-xl text-gray-600 dark:text-gray-300 mb-10 max-w-2xl mx-auto">
-            Search flights, book hotels, create itineraries, and share your travel experiences — all in one platform.
+    <div className="space-y-16 pb-16">
+      <section className="border-b">
+        <div className="mx-auto max-w-5xl space-y-6 px-6 py-20 text-center">
+          <p className="text-xs uppercase tracking-[0.3em] text-gray-400">
+            GIU Travel
           </p>
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
+          <h1 className="text-4xl font-bold leading-tight sm:text-5xl">
+            {!loading && user
+              ? `Where to next, ${firstName}?`
+              : 'Where do you want to go?'}
+          </h1>
+          <p className="mx-auto max-w-xl text-gray-400">
+            Search flights, hold your seats for ten minutes, pay securely, and
+            manage every booking in one place.
+          </p>
+
+          <div className="flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link
-              href="/flights"
-              className="inline-flex items-center justify-center px-8 py-3 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 transition-colors"
+              href="/search"
+              className="rounded-full bg-white px-6 py-3 font-medium text-black transition hover:bg-gray-200"
             >
-              Search Flights
+              Search flights
             </Link>
-            <Link
-              href="/hotels"
-              className="inline-flex items-center justify-center px-8 py-3 bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white font-semibold rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
-            >
-              Browse Hotels
-            </Link>
+            {!loading &&
+              (user ? (
+                <Link
+                  href="/bookings"
+                  className="rounded-full border px-6 py-3 font-medium transition hover:bg-white/10"
+                >
+                  My bookings
+                </Link>
+              ) : (
+                <Link
+                  href="/login"
+                  className="rounded-full border px-6 py-3 font-medium transition hover:bg-white/10"
+                >
+                  Log in
+                </Link>
+              ))}
           </div>
         </div>
       </section>
 
-      <section className="py-16 px-4 bg-white dark:bg-gray-800">
-        <div className="container mx-auto max-w-6xl">
-          <h2 className="text-3xl font-bold text-center text-gray-900 dark:text-white mb-12">
-            Features
-          </h2>
-          <div className="grid md:grid-cols-3 gap-8">
-            <div className="p-6 rounded-lg bg-gray-50 dark:bg-gray-900">
-              <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">Flight Booking</h3>
-              <p className="text-gray-600 dark:text-gray-300">
-                Search and book flights with advanced filters, sorting, and real-time availability.
-              </p>
-            </div>
-            <div className="p-6 rounded-lg bg-gray-50 dark:bg-gray-900">
-              <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">Hotel Reservations</h3>
-              <p className="text-gray-600 dark:text-gray-300">
-                Find and reserve hotels with detailed room options, amenities, and reviews.
-              </p>
-            </div>
-            <div className="p-6 rounded-lg bg-gray-50 dark:bg-gray-900">
-              <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">Itinerary Planning</h3>
-              <p className="text-gray-600 dark:text-gray-300">
-                Create day-by-day itineraries with activities, budgets, and drag-to-reorder days.
-              </p>
-            </div>
-            <div className="p-6 rounded-lg bg-gray-50 dark:bg-gray-900">
-              <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">Travel Blog</h3>
-              <p className="text-gray-600 dark:text-gray-300">
-                Share your experiences, read travel stories, and connect with other travelers.
-              </p>
-            </div>
-            <div className="p-6 rounded-lg bg-gray-50 dark:bg-gray-900">
-              <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">Budget Tracking</h3>
-              <p className="text-gray-600 dark:text-gray-300">
-                Plan and track your trip expenses with multi-currency support and exchange rates.
-              </p>
-            </div>
-            <div className="p-6 rounded-lg bg-gray-50 dark:bg-gray-900">
-              <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">Secure Payments</h3>
-              <p className="text-gray-600 dark:text-gray-300">
-                Stripe-powered checkout with hold system, policy acceptance, and refund tracking.
-              </p>
-            </div>
+      <section className="mx-auto grid max-w-5xl gap-6 px-6 sm:grid-cols-3">
+        {features.map((f) => (
+          <div
+            key={f.title}
+            className="space-y-2 rounded-2xl border p-6 transition hover:-translate-y-1 hover:bg-white/5"
+          >
+            <h2 className="text-lg font-semibold">{f.title}</h2>
+            <p className="text-sm text-gray-400">{f.text}</p>
           </div>
+        ))}
+      </section>
+
+      <section className="mx-auto max-w-5xl px-6">
+        <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border p-8 sm:flex-row sm:items-center">
+          <div className="space-y-1">
+            <h2 className="text-xl font-semibold">Ready to fly?</h2>
+            <p className="text-sm text-gray-400">
+              Pick a route, a date, and a cabin. Your seats are held while you
+              finish checkout.
+            </p>
+          </div>
+          <Link
+            href="/search"
+            className="rounded-full bg-white px-5 py-2 text-sm font-medium text-black transition hover:bg-gray-200"
+          >
+            Start a search
+          </Link>
         </div>
       </section>
     </div>

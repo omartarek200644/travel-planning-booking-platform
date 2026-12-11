@@ -30,6 +30,14 @@ export class FlightsController {
   searchFlights(@Query() dto: SearchFlightsDto) {
     return this.flightsService.searchFlights(dto);
   }
+  @Get('airline/my-flights')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.AIRLINE_MODERATOR)
+getAirlineFlights(
+  @CurrentUser('assignedAirlineId') assignedAirlineId: string | undefined,
+) {
+  return this.flightsService.getAirlineFlights(assignedAirlineId);
+}
   
 
 

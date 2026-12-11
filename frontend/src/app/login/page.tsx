@@ -1,20 +1,38 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth-context';
 import { RouteGuard } from '@/lib/route-guards';
 import styles from './auth-form.module.css';
 
+// Only allow in-site paths, so the link can't send users to another website.
+function safeNext(value: string | null): string {
+  if (!value || !value.startsWith('/') || value.startsWith('//')) return '/';
+  return value;
+}
+
 function LoginPageContent() {
   const router = useRouter();
-  const { login, loading, error: authError } = useAuth();
+  const searchParams = useSearchParams();
+  const { user, login, loading, error: authError } = useAuth();
+
+  const nextParam = searchParams.get('next');
+  const needsLogin = Boolean(nextParam);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [submitted, setSubmitted] = useState(false);
+
+  // Once login succeeds, the context gives us a user. Send them to the page they came from.
+  useEffect(() => {
+    if (submitted && user) {
+      router.push(safeNext(nextParam));
+      router.refresh();
+    }
+  }, [submitted, user, nextParam, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -32,11 +50,6 @@ function LoginPageContent() {
     }
 
     await login(email, password);
-
-    if (!error) {
-      router.push('/');
-      router.refresh();
-    }
   };
 
   return (
@@ -44,6 +57,13 @@ function LoginPageContent() {
       <div className={styles.card}>
         <h1 className={styles.title}>Welcome Back</h1>
         <p className={styles.subtitle}>Sign in to your account</p>
+
+        {needsLogin && (
+          <div className="mb-6 rounded border border-amber-400 bg-amber-50 p-3 text-sm text-black">
+            You need to log in before you can continue. Log in and we&apos;ll take you back to
+            where you were.
+          </div>
+        )}
 
         {(authError || error) && (
           <div className={styles.error} role="alert">
@@ -160,8 +180,10 @@ function LoginPageContent() {
 
 export default function LoginPage() {
   return (
-    <RouteGuard requireGuest>
-      <LoginPageContent />
-    </RouteGuard>
+    <Suspense fallback={<p className="p-6">Loading...</p>}>
+      <RouteGuard requireGuest>
+        <LoginPageContent />
+      </RouteGuard>
+    </Suspense>
   );
 }

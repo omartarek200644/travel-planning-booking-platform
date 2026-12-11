@@ -132,6 +132,8 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
         status: b.status,
         flightNumber: flight?.flightNumber ?? 'Unknown',
         departureAt: flight?.departureAt ?? null,
+        refundAmount: b.refundAmount ?? 0,
+        refundStatus: b.refundStatus ?? null,
         cabinClass: b.cabinClass,
         seats: b.seats,
         totalPrice: b.totalPrice,
@@ -177,6 +179,30 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       clientSecret: intent.client_secret,
       amount: intent.amount,
       currency: intent.currency,
+    };
+  }
+
+  // FLT-25: full booking details for the owner, in any status.
+  async getDetails(userId: string, bookingId: string) {
+    const booking = await this.findOwnedBooking(userId, bookingId);
+    const flight = await this.flights.findById(booking.flightId).lean();
+    return {
+      bookingId: String(booking._id),
+      reference: booking.reference ?? null,
+      status: booking.status,
+      flightNumber: flight?.flightNumber ?? 'Unknown',
+      departureTime: flight?.departureTime ?? null,
+      arrivalTime: flight?.arrivalTime ?? null,
+      cabinClass: booking.cabinClass,
+      seats: booking.seats,
+      passengers: booking.passengers,
+      baggageFee: booking.baggageFee,
+      totalPrice: booking.totalPrice,
+      confirmedAt: booking.confirmedAt ?? null,
+      cancelledAt: booking.cancelledAt ?? null,
+      refundPercent: booking.refundPercent ?? null,
+      refundAmount: booking.refundAmount ?? null,
+      refundStatus: booking.refundStatus ?? null,
     };
   }
 

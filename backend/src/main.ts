@@ -1,13 +1,12 @@
-
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe as NestValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { join } from 'path';
+import cookieParser from 'cookie-parser';
 
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
-import { ValidationPipe } from './common/pipes/validation.pipe';
 import { SessionExpiryGuard } from './auth/guards/session-expiry.guard';
 
 async function bootstrap() {
@@ -15,6 +14,9 @@ async function bootstrap() {
     AppModule,
     { rawBody: true },
   );
+
+  // Parse cookies so JWT strategies can read access_token and refresh_token
+  app.use(cookieParser());
 
   // Serve uploaded blog images
   app.useStaticAssets(join(process.cwd(), 'uploads'), {
@@ -43,9 +45,6 @@ async function bootstrap() {
 
   const sessionExpiryGuard = app.get(SessionExpiryGuard);
   app.useGlobalGuards(sessionExpiryGuard);
-
-  // Custom validation pipe
-  // app.useGlobalPipes(new ValidationPipe());
 
   // Global exception filter
   app.useGlobalFilters(new HttpExceptionFilter());
