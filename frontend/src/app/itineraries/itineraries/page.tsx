@@ -1,8 +1,12 @@
 
+
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 
 interface Itinerary {
   _id: string;
@@ -18,15 +22,14 @@ export default function ItinerariesPage() {
   const [itineraries, setItineraries] = useState<Itinerary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
-
-  async function loadItineraries() {
+  const loadItineraries = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
 
-      const response = await fetch(`${apiUrl}/api/itineraries`, {
+      const response = await fetch(`${API_URL}/api/itineraries`, {
         method: "GET",
         credentials: "include",
       });
@@ -53,11 +56,48 @@ export default function ItinerariesPage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
     loadItineraries();
-  }, []);
+  }, [loadItineraries]);
+
+  async function deleteItinerary(itineraryId: string) {
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this itinerary? This action cannot be undone."
+    );
+
+    if (!confirmed) return;
+
+    setDeletingId(itineraryId);
+    setError("");
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/itineraries/${itineraryId}`,
+        {
+          method: "DELETE",
+          credentials: "include",
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(
+          await response.text() || "Failed to delete itinerary."
+        );
+      }
+
+      setItineraries((current) =>
+        current.filter((trip) => trip._id !== itineraryId)
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to delete itinerary."
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  }
 
   function formatDate(date?: string) {
     if (!date) return "Not specified";
@@ -78,7 +118,6 @@ export default function ItinerariesPage() {
   return (
     <main className="min-h-screen bg-gray-50 px-6 py-10">
       <div className="mx-auto max-w-6xl">
-
         <header className="mb-10 flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="mb-2 text-sm font-semibold uppercase tracking-wider text-blue-600">
@@ -102,15 +141,7 @@ export default function ItinerariesPage() {
           </Link>
         </header>
 
-        {loading && (
-          <div className="rounded-xl bg-white p-10 text-center shadow">
-            <p className="text-gray-600">
-              Loading your itineraries...
-            </p>
-          </div>
-        )}
-
-        {!loading && error && (
+        {!loading && error && itineraries.length === 0 && (
           <div className="rounded-xl border border-red-200 bg-red-50 p-6">
             <p className="font-semibold text-red-700">{error}</p>
 
@@ -120,6 +151,20 @@ export default function ItinerariesPage() {
             >
               Try Again
             </button>
+          </div>
+        )}
+
+        {!loading && error && itineraries.length > 0 && (
+          <div className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
+            {error}
+          </div>
+        )}
+
+        {loading && (
+          <div className="rounded-xl bg-white p-10 text-center shadow">
+            <p className="text-gray-600">
+              Loading your itineraries...
+            </p>
           </div>
         )}
 
@@ -144,7 +189,7 @@ export default function ItinerariesPage() {
           </div>
         )}
 
-        {!loading && !error && itineraries.length > 0 && (
+        {!loading && itineraries.length > 0 && (
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {itineraries.map((trip) => (
               <article
@@ -179,12 +224,22 @@ export default function ItinerariesPage() {
                   >
                     View Itinerary
                   </Link>
+
+                  <button
+                    type="button"
+                    disabled={deletingId === trip._id}
+                    onClick={() => deleteItinerary(trip._id)}
+                    className="mt-3 w-full rounded-lg bg-red-600 px-4 py-2 font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {deletingId === trip._id
+                      ? "Deleting..."
+                      : "Delete Itinerary"}
+                  </button>
                 </div>
               </article>
             ))}
           </div>
         )}
-
       </div>
     </main>
   );
