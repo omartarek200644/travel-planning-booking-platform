@@ -23,7 +23,7 @@ type ItineraryDay = {
 
 type BudgetSummary = {
   total?: number;
-  currency?: string;
+  displayCurrency?: string;
   categories?: Record<string, number>;
   dailyTotals?: {
     dayNumber: number;
@@ -227,7 +227,7 @@ export default function BudgetPage() {
           <>
             <p>
               <strong>Display Currency:</strong>{" "}
-              {summary.currency || "Not available"}
+              {summary.displayCurrency || "Not available"}
             </p>
 
             <h3>Category Totals</h3>
@@ -288,12 +288,12 @@ export default function BudgetPage() {
                 onChange={(event) => setCategory(event.target.value)}
                 style={inputStyle}
               >
-                <option value="accommodation">Accommodation</option>
-                <option value="food">Food</option>
-                <option value="transportation">Transportation</option>
-                <option value="activities">Activities</option>
-                <option value="shopping">Shopping</option>
-                <option value="other">Other</option>
+              <option value="food">Food</option>
+<option value="accommodation">Accommodation</option>
+<option value="local_transportation">
+  Local Transportation
+</option>
+<option value="activities">Activities</option>
               </select>
 
               <label>Amount</label>
