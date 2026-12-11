@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -6,6 +7,20 @@ import { useParams, useRouter } from "next/navigation";
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
+
+type ItineraryDay = {
+  _id: string;
+  dayNumber: number;
+  city: string;
+  date?: string;
+};
+
+type CityGroup = {
+  city: string;
+  days: ItineraryDay[];
+  startDay: number;
+  endDay: number;
+};
 
 type Itinerary = {
   _id: string;
@@ -15,12 +30,7 @@ type Itinerary = {
   startDate: string;
   displayCurrency?: string;
   isPublic?: boolean;
-  days?: {
-    _id: string;
-    dayNumber: number;
-    city: string;
-    date?: string;
-  }[];
+  days?: ItineraryDay[];
 };
 
 export default function ItineraryDetailsPage() {
@@ -62,6 +72,28 @@ export default function ItineraryDetailsPage() {
     if (id) loadItinerary();
   }, [id, loadItinerary]);
 
+  function groupDaysByCity(days: ItineraryDay[]): CityGroup[] {
+    const groups: CityGroup[] = [];
+
+    days.forEach((day) => {
+      const lastGroup = groups[groups.length - 1];
+
+      if (lastGroup && lastGroup.city === day.city) {
+        lastGroup.days.push(day);
+        lastGroup.endDay = day.dayNumber;
+      } else {
+        groups.push({
+          city: day.city,
+          days: [day],
+          startDay: day.dayNumber,
+          endDay: day.dayNumber,
+        });
+      }
+    });
+
+    return groups;
+  }
+
   if (loading) {
     return <main style={containerStyle}>Loading itinerary...</main>;
   }
@@ -80,6 +112,9 @@ export default function ItineraryDetailsPage() {
   if (!itinerary) {
     return <main style={containerStyle}>Itinerary not found.</main>;
   }
+
+  const days = itinerary.days || [];
+  const cityGroups = groupDaysByCity(days);
 
   const sections = [
     {
@@ -151,8 +186,11 @@ export default function ItineraryDetailsPage() {
         </p>
 
         <p>
-          <strong>Number of Days:</strong>{" "}
-          {itinerary.days?.length || 0}
+          <strong>Total Days:</strong> {days.length}
+        </p>
+
+        <p>
+          <strong>City Groups:</strong> {cityGroups.length}
         </p>
       </section>
 
@@ -180,24 +218,67 @@ export default function ItineraryDetailsPage() {
       <section style={sectionStyle}>
         <h2>Itinerary Days</h2>
 
-        {!itinerary.days?.length ? (
+        {days.length === 0 ? (
           <p>No days have been added yet.</p>
         ) : (
-          itinerary.days.map((day) => (
+          days.map((day) => (
             <div key={day._id} style={dayStyle}>
               <strong>
                 Day {day.dayNumber}: {day.city}
               </strong>
+
               {day.date && (
-                <span> – {new Date(day.date).toLocaleDateString()}</span>
+                <span>
+                  {" "}– {new Date(day.date).toLocaleDateString()}
+                </span>
               )}
             </div>
           ))
         )}
+      </section>
+
+      <section style={sectionStyle}>
+        <h2>City Groups</h2>
+
+        <p style={{ color: "#666", marginBottom: 20 }}>
+          Consecutive itinerary days in the same city are grouped together.
+        </p>
+
+        {cityGroups.length === 0 ? (
+          <p>No city groups available.</p>
+        ) : (
+          <div style={gridStyle}>
+            {cityGroups.map((group, index) => (
+              <article key={`${group.city}-${index}`} style={cardStyle}>
+                <h3 style={{ fontSize: 20 }}>
+                  {group.city}
+                </h3>
+
+                <p style={{ marginTop: 12 }}>
+                  <strong>Days:</strong>{" "}
+                  {group.startDay === group.endDay
+                    ? `Day ${group.startDay}`
+                    : `Day ${group.startDay} – Day ${group.endDay}`}
+                </p>
+
+                <p>
+                  <strong>Duration:</strong>{" "}
+                  {group.days.length}{" "}
+                  {group.days.length === 1 ? "day" : "days"}
+                </p>
+
+                <p>
+                  <strong>Day numbers:</strong>{" "}
+                  {group.days.map((day) => day.dayNumber).join(", ")}
+                </p>
+              </article>
+            ))}
+          </div>
+        )}
 
         <button
           onClick={() => router.push(`/itineraries/${id}/days`)}
-          style={{ ...buttonStyle, marginTop: 16 }}
+          style={{ ...buttonStyle, marginTop: 20 }}
         >
           Manage Days
         </button>
