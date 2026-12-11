@@ -1,22 +1,154 @@
-{
-  "name": "travel-planning-frontend",
-  "version": "0.1.0",
-  "private": true,
-  "scripts": {
-    "dev": "next dev -p 3001",
-    "build": "next build",
-    "start": "next start",
-    "lint": "next lint"
-  },
-  "dependencies": {
-    "next": "14.2.0",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0"
-  },
-  "devDependencies": {
-    "@types/node": "^20.0.0",
-    "@types/react": "^18.2.0",
-    "@types/react-dom": "^18.2.0",
-    "typescript": "^5.0.0"
+
+import Link from 'next/link';
+import { getBlogAuthor } from '../../../../../lib/blog-api';
+
+export const revalidate = 60;
+
+interface AuthorProfilePageProps {
+  params: {
+    authorId: string;
+  };
+}
+
+export default async function AuthorProfilePage({
+  params,
+}: AuthorProfilePageProps) {
+  let profile;
+
+  try {
+    profile = await getBlogAuthor(params.authorId);
+  } catch (error) {
+    console.error('Failed to load author profile:', error);
+
+    return (
+      <main className="min-h-screen flex flex-col items-center justify-center gap-4 px-6">
+        <p className="text-red-600">
+          Author profile could not be loaded.
+        </p>
+
+        <Link
+          href="/blog"
+          className="text-blue-600 hover:underline"
+        >
+          Back to Blog
+        </Link>
+      </main>
+    );
   }
+
+  if (!profile?.author) {
+    return (
+      <main className="min-h-screen flex flex-col items-center justify-center gap-4 px-6">
+        <p className="text-gray-600">Author not found.</p>
+
+        <Link
+          href="/blog"
+          className="text-blue-600 hover:underline"
+        >
+          Back to Blog
+        </Link>
+      </main>
+    );
+  }
+
+  const { author, posts } = profile;
+  const fullName = `${author.firstName} ${author.lastName}`;
+
+  return (
+    <main className="min-h-screen bg-gray-50 px-6 py-10">
+      <div className="max-w-5xl mx-auto">
+        <Link
+          href="/blog"
+          className="text-blue-600 hover:underline mb-8 inline-block"
+        >
+          ← Back to Blog
+        </Link>
+
+        <section className="bg-white rounded-2xl shadow-sm p-8 mb-8">
+          <div className="flex items-center gap-5">
+            {author.avatarUrl ? (
+              <img
+                src={author.avatarUrl}
+                alt={fullName}
+                className="w-24 h-24 rounded-full object-cover"
+              />
+            ) : (
+              <div className="w-24 h-24 rounded-full bg-blue-100 flex items-center justify-center text-3xl font-bold text-blue-600">
+                {author.firstName.charAt(0)}
+              </div>
+            )}
+
+            <div>
+              <h1 className="text-3xl font-bold text-gray-900">
+                {fullName}
+              </h1>
+
+              <p className="text-gray-500 mt-2">
+                {posts.length} Published Posts
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section>
+          <h2 className="text-2xl font-bold text-gray-900 mb-6">
+            Articles by {author.firstName}
+          </h2>
+
+          {posts.length === 0 ? (
+            <div className="bg-white rounded-xl p-8 text-center text-gray-500">
+              This author has not published any posts yet.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {posts.map((post) => (
+                <article
+                  key={post._id}
+                  className="bg-white rounded-xl shadow-sm p-6 hover:shadow-md transition"
+                >
+                  {post.images?.length > 0 && (
+                    <img
+                      src={post.images[0]}
+                      alt={post.title}
+                      className="w-full h-48 object-cover rounded-lg mb-4"
+                    />
+                  )}
+
+                  <h3 className="text-xl font-bold text-gray-900 mb-3">
+                    {post.title}
+                  </h3>
+
+                  <p className="text-gray-600 mb-4 line-clamp-3">
+                    {post.content}
+                  </p>
+
+                  <div className="flex flex-wrap gap-2 mb-4">
+                    {post.tags?.map((tag) => (
+                      <span
+                        key={tag}
+                        className="bg-blue-50 text-blue-600 text-sm px-3 py-1 rounded-full"
+                      >
+                        #{tag}
+                      </span>
+                    ))}
+                  </div>
+
+                  <p className="text-sm text-gray-400 mb-4">
+                    {new Date(post.createdAt).toLocaleDateString()}
+                  </p>
+
+                  <Link
+                    href={`/blog/${post._id}`}
+                    className="text-blue-600 font-semibold hover:underline"
+                  >
+                    Read Article →
+                  </Link>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    </main>
+  );
 }
