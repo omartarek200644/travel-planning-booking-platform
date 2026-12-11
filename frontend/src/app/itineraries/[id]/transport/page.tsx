@@ -201,16 +201,24 @@ export default function TransportPage() {
   }
 
   function convertAmount(item: TransportCost) {
-    if (item.currency === itinerary?.displayCurrency) {
-      return item.amount;
-    }
+  const displayCurrency = itinerary?.displayCurrency || "USD";
 
-    const rate = rates[item.currency];
-
-    if (!rate || rate === 0) return null;
-
-    return item.amount / rate;
+  if (item.currency.toUpperCase() === displayCurrency.toUpperCase()) {
+    return item.amount;
   }
+
+  const rate = rates[item.currency.toUpperCase()];
+
+  if (
+    typeof rate !== "number" ||
+    !Number.isFinite(rate) ||
+    rate <= 0
+  ) {
+    return null;
+  }
+
+  return Number((item.amount / rate).toFixed(2));
+}
 
   if (loading) {
     return <main style={{ padding: "40px" }}>Loading transportation...</main>;
