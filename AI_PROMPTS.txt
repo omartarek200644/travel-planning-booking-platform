@@ -1,3 +1,85 @@
+ AI_PROMPTS.txt: frontend changes (Omar, Member 1)
+Branch: feature/PAY-01-frontend-checkout
+Tool: Claude (chat). Each entry: what was asked, what was reviewed or fixed.
+
+1. Booking flow: passengers, summary, hold, payment
+   Req: FLT-19, FLT-21, FLT-22, PAY-01, PAY-02
+   Asked for a per-seat passenger form, a booking summary before payment,
+   and a continue-to-payment link. Reviewed the generated code, then tested
+   end to end on localhost.
+
+2. Confirmation page and e-ticket download
+   Req: FLT-23, PAY-01
+   Asked for a confirmation page that polls until the booking is confirmed,
+   plus an e-ticket link. Fixed a download failure caused by a browser
+   extension by changing the button to a plain link.
+
+3. My bookings, cancellation, and refund status
+   Req: FLT-25, FLT-26, PAY-03
+   Asked for Upcoming, Past, and Cancelled groups, a refund preview before
+   confirming, and a refund status line. Tested with a test flight that has
+   a 50% tier.
+
+4. Navbar, login state, and notifications bell
+   Req: GEN-14, GEN-01, ACC-19
+   Asked for a navbar showing the logged-in user and logout. Fixed the
+   session check (response shape and cached 304). Asked for a notifications
+   bell with unread count and mark-as-read.
+
+5. Search results to booking link
+   Req: FLT-11
+   Asked for a Select button on each cabin that opens the booking page with
+   the flight and cabin.
+
+6. Home page redesign
+   Req: GEN-14, GEN-15, GEN-17
+   Asked for a home page with a hero, feature cards, and a call to action,
+   using the site's black and white palette.
+
+7. Register page and navbar link
+   Req: ACC-01, GEN-14
+   Asked for a register form matching the backend's required fields, with a
+   terms checkbox, sign-in after registration, and a Register link in the
+   navbar.
+
+8. Hold countdown on checkout
+   Req: FLT-22, PAY-01
+   Asked for a live countdown to the hold expiry. Found that the booking
+   endpoint rejects pending bookings, so the expiry is now passed to checkout
+   in the URL.
+
+9. Responsive navbar
+   Req: GEN-14, GEN-15
+   Asked for the navbar to wrap on phone widths. Checked the pages at
+   iPhone 12 Pro width.
+
+10. Booking details page
+   Req: FLT-25
+   Built a details page for My bookings showing the reference, status, flight,
+   passengers, payment, and the cancellation and refund section. Added a
+   backend endpoint that returns a booking in any status, since the existing
+   one only returns confirmed bookings. Reviewed the generated code and tested
+   it on a confirmed booking.
+
+11. E-ticket PDF layout
+   Req: FLT-23
+   Redesigned the e-ticket PDF with a header band, flight card, passenger
+   table, total paid, and a check-in note. Kept the existing service interface
+   so no other code changed. Reviewed the output and tested the download.
+
+12. Suspense and hydration fixes on booking pages
+   Req: GEN-14
+   Fixed Next.js errors from reading URL parameters outside a Suspense
+   boundary by wrapping the details page and the route guard in Suspense.
+   Cleared the dev cache after a hydration warning.
+
+13. Guest redirect to login and back
+   Req: ACC-10
+   Built a route guard for booking, checkout, and My bookings that sends guests
+   to login with a next address. Updated the login page to return users to
+   that address and show a notice explaining why login is needed. Reviewed the
+   code and tested it from the search page.
+
 Milestone 2 - AI Usage Documentation
 
 Member: Mohamed Gamal
@@ -31,6 +113,7 @@ I created and updated the project files, inspected the existing backend interfac
 
 Validation Status:
 Source files and Git branch verified. Preliminary security pattern check passed. Compilation and full integration testing remain pending until the required shared frontend and backend integrations are available.
+
 Additional AI Assistance - December 7, 2026
 
 Prompts (summarized):
@@ -57,7 +140,8 @@ Pending Validation:
 - Full backend integration and functional testing.
 - ESLint compatibility verification.
 Source files and Git branch verified. Preliminary security pattern check passed. TypeScript compilation and production build passed on the temporary integration branch. Full functional integration and ESLint verification remain pending.
- feature/FLT-11-flight-search-frontend
+
+feature/FLT-11-flight-search-frontend
 Additional AI Assistance - December 11, 2026
 
 Member: Ziad Tharwat
@@ -154,6 +238,3 @@ Validation Status:
 The frontend source changes and Git commits were reviewed on GitHub. Notification API routes and response structures were compared with the backend controller and service. Draft and published post functionality was updated based on the existing backend API.
 
 Runtime testing, TypeScript compilation, full backend integration and functional verification remain pending.
-
---------------------------------------------------
- develop
