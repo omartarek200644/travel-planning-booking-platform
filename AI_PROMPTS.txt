@@ -57,6 +57,7 @@ Pending Validation:
 - Full backend integration and functional testing.
 - ESLint compatibility verification.
 Source files and Git branch verified. Preliminary security pattern check passed. TypeScript compilation and production build passed on the temporary integration branch. Full functional integration and ESLint verification remain pending.
+ feature/FLT-11-flight-search-frontend
 Additional AI Assistance - December 11, 2026
 
 Member: Ziad Tharwat
@@ -107,3 +108,52 @@ Validation Status:
 - Flight details page tested.
 - Live airline moderator integration remains pending because moderator test credentials are unavailable.
 - Sorting with multiple flights remains to be verified.
+
+
+--------------------------------------------------
+Milestone 2 - AI Usage Documentation
+
+Member: Member 6 - Blog and Community Frontend
+Role: Blog Editor, Posts, Comments, Likes, Tags, Author Profile and Notifications
+Branch: feature/BLG-01-blog-frontend-m2
+AI Tool: ChatGPT
+
+Prompts (summarized):
+
+Prompt 1:
+Guide me step by step through implementing my assigned Member 6 Milestone 2 frontend tasks using the existing project structure and backend APIs.
+
+Prompt 2:
+Implement the blog API client and blog listing page, including displaying published posts and searching blog content.
+
+Prompt 3:
+Implement blog post details, comments, likes, post creation, image uploads and post editing.
+
+Prompt 4:
+Implement the blog author profile page and integrate the blog frontend with the existing authentication context.
+
+Prompt 5:
+Implement the notification bell in the navigation bar, including unread notification count, notification list and mark-as-read actions.
+
+Prompt 6:
+Review the notification frontend implementation against the existing backend notification controller and service.
+
+Prompt 7:
+Implement My Posts functionality, including viewing drafts and published posts, editing drafts and publishing posts.
+
+Prompt 8:
+Improve tag searching, blog listing navigation and like-count handling.
+
+AI Contributions:
+ChatGPT assisted with implementation planning, code generation, API integration guidance, code review and GitHub workflow instructions.
+
+Student Contribution:
+I created and updated the frontend files through GitHub, committed the changes to my assigned feature branch, inspected existing backend controllers and services, and reviewed the implementation against the Milestone 2 requirements.
+
+Validation Status:
+The frontend source changes and Git commits were reviewed on GitHub. Notification API routes and response structures were compared with the backend controller and service. Draft and published post functionality was updated based on the existing backend API.
+
+Runtime testing, TypeScript compilation, full backend integration and functional verification remain pending.
+
+--------------------------------------------------
+ develop
