@@ -16,18 +16,24 @@ interface Itinerary {
   startDate?: string;
   endDate?: string;
   isPublic?: boolean;
+updatedAt?: string;
+days?: {
+  _id: string;
+  dayNumber: number;
+  city?: string;
+}[];
 }
 
 export default function ItinerariesPage() {
   const [itineraries, setItineraries] = useState<Itinerary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [loading, Loading] = useState(true);
+  const [error, Error] = useState("");
+  const [deletingId, DeletingId] = useState<string | null>(null);
 
   const loadItineraries = useCallback(async () => {
     try {
-      setLoading(true);
-      setError("");
+      Loading(true);
+      Error("");
 
       const response = await fetch(`${API_URL}/api/itineraries`, {
         method: "GET",
@@ -48,7 +54,7 @@ export default function ItinerariesPage() {
         ? result
         : result.data ?? result.itineraries ?? [];
 
-      setItineraries(data);
+      Itineraries(data);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Something went wrong."
@@ -218,6 +224,9 @@ export default function ItinerariesPage() {
                     {trip.endDate && ` - ${formatDate(trip.endDate)}`}
                   </p>
 
+                 <p className="mt-2 text-sm text-gray-500">
+  🗓 {trip.days?.length ?? 0} days
+</p>
                   <Link
                     href={`/itineraries/${trip._id}`}
                     className="mt-5 block rounded-lg border border-blue-600 px-4 py-2 text-center font-semibold text-blue-600 hover:bg-blue-600 hover:text-white"
