@@ -1,7 +1,7 @@
 
 
 "use client";
-
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 
@@ -137,6 +137,45 @@ function formatMoney(amount: number, currency: string): string {
   } catch {
     return `${amount.toFixed(2)} ${currency}`;
   }
+}
+ function getCityGroupHotelUrl(
+  group: CityGroup,
+  startDate: string
+): string {
+  function getDayDate(day: ItineraryDay) {
+    const date = day.date
+      ? new Date(day.date)
+      : new Date(startDate);
+
+    if (!day.date) {
+      date.setUTCDate(date.getUTCDate() + day.dayNumber - 1);
+    }
+
+    date.setUTCHours(0, 0, 0, 0);
+    return date;
+  }
+
+  const firstDay = group.days[0];
+  const lastDay = group.days[group.days.length - 1];
+
+  if (!firstDay || !lastDay) return "/hotels";
+
+  const checkInDate = getDayDate(firstDay);
+  const checkOutDate = getDayDate(lastDay);
+
+  checkOutDate.setUTCDate(checkOutDate.getUTCDate() + 1);
+
+  const formatDate = (date: Date) =>
+    date.toISOString().slice(0, 10);
+
+  const query = new URLSearchParams({
+    destination: group.city,
+    checkInDate: formatDate(checkInDate),
+    checkOutDate: formatDate(checkOutDate),
+    guests: "1",
+  });
+
+  return `/hotels?${query.toString()}`;
 }
   if (loading) {
     return <main style={containerStyle}>Loading itinerary...</main>;
@@ -325,6 +364,17 @@ function formatMoney(amount: number, currency: string): string {
                   <strong>Day numbers:</strong>{" "}
                   {group.days.map((day) => day.dayNumber).join(", ")}
                 </p>
+              <Link
+  href={getCityGroupHotelUrl(group, itinerary.startDate)}
+  style={{
+    ...buttonStyle,
+    display: "inline-block",
+    marginTop: 12,
+    textDecoration: "none",
+  }}
+>
+  Find Hotels in {group.city}
+</Link>
               </article>
             ))}
           </div>
