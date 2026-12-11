@@ -1,10 +1,11 @@
 
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+
 import {
-  BlogPost,
+  type BlogPost,
   getPublishedPosts,
   searchBlogPosts,
   toggleBlogLike,
@@ -13,11 +14,14 @@ import {
 export default function BlogPage() {
   const [posts, setPosts] = useState<BlogPost[]>([]);
   const [search, setSearch] = useState('');
+  const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [liking, setLiking] = useState<string | null>(null);
 
-  async function loadPosts(query = '') {
+  // Load published posts or search results
+  const loadPosts = useCallback(async (query = '') => {
     setLoading(true);
     setError('');
 
@@ -27,45 +31,60 @@ export default function BlogPage() {
         : await getPublishedPosts();
 
       setPosts(data);
+
+      const counts: Record<string, number> = {};
+
+      data.forEach((post) => {
+        counts[post._id] = post.likes?.length || 0;
+      });
+
+      setLikeCounts(counts);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'Failed to load blog posts.',
+        err instanceof Error
+          ? err.message
+          : 'Failed to load blog posts.',
       );
     } finally {
       setLoading(false);
     }
-  }
-
-  useEffect(() => {
-    loadPosts();
   }, []);
 
-  async function handleSearch(event: React.FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    void loadPosts();
+  }, [loadPosts]);
+
+  // Search by title, tag, or author
+  async function handleSearch(
+    event: React.FormEvent<HTMLFormElement>,
+  ) {
     event.preventDefault();
     await loadPosts(search);
   }
 
+  // Search directly by clicking a tag
+  async function handleTagClick(tag: string) {
+    setSearch(tag);
+    await loadPosts(tag);
+  }
+
+  // Like or unlike a post
   async function handleLike(postId: string) {
     setLiking(postId);
 
     try {
       const result = await toggleBlogLike(postId);
 
-      setPosts((currentPosts) =>
-        currentPosts.map((post) => {
-          if (post._id !== postId) return post;
-
-          const likes = post.likes || [];
-          const updatedLikes = result.liked
-            ? [...likes, 'current-user']
-            : likes.slice(0, -1);
-
-          return { ...post, likes: updatedLikes };
-        }),
-      );
+      // Use the accurate count returned by the backend
+      setLikeCounts((current) => ({
+        ...current,
+        [postId]: result.likesCount,
+      }));
     } catch (err) {
       alert(
-        err instanceof Error ? err.message : 'Could not update like.',
+        err instanceof Error
+          ? err.message
+          : 'Could not update like.',
       );
     } finally {
       setLiking(null);
@@ -73,7 +92,9 @@ export default function BlogPage() {
   }
 
   function getAuthorName(post: BlogPost) {
-    if (typeof post.author === 'string') return 'Community Member';
+    if (typeof post.author === 'string') {
+      return 'Community Member';
+    }
 
     return (
       `${post.author.firstName || ''} ${post.author.lastName || ''}`.trim() ||
@@ -90,6 +111,8 @@ export default function BlogPage() {
         color: '#1f2937',
       }}
     >
+      {/* HEADER */}
+
       <header
         style={{
           display: 'flex',
@@ -104,25 +127,50 @@ export default function BlogPage() {
           <h1 style={{ fontSize: '36px', fontWeight: 'bold' }}>
             Travel Blog
           </h1>
+
           <p style={{ color: '#6b7280', marginTop: '8px' }}>
             Discover travel stories, tips and experiences from our community.
           </p>
         </div>
 
-        <Link
-          href="/blog/create"
+        <div
           style={{
-            background: '#2563eb',
-            color: 'white',
-            padding: '12px 20px',
-            borderRadius: '8px',
-            textDecoration: 'none',
-            fontWeight: '600',
+            display: 'flex',
+            gap: '10px',
+            flexWrap: 'wrap',
           }}
         >
-          + Create Post
-        </Link>
+          <Link
+            href="/blog/my-posts"
+            style={{
+              border: '1px solid #2563eb',
+              color: '#2563eb',
+              padding: '12px 20px',
+              borderRadius: '8px',
+              textDecoration: 'none',
+              fontWeight: '600',
+            }}
+          >
+            My Posts
+          </Link>
+
+          <Link
+            href="/blog/create"
+            style={{
+              background: '#2563eb',
+              color: 'white',
+              padding: '12px 20px',
+              borderRadius: '8px',
+              textDecoration: 'none',
+              fontWeight: '600',
+            }}
+          >
+            + Create Post
+          </Link>
+        </div>
       </header>
+
+      {/* SEARCH */}
 
       <form
         onSubmit={handleSearch}
@@ -136,9 +184,10 @@ export default function BlogPage() {
           type="search"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search travel posts..."
+          placeholder="Search by title, tag, or author..."
           style={{
             flex: 1,
+            minWidth: 0,
             padding: '13px',
             border: '1px solid #d1d5db',
             borderRadius: '8px',
@@ -155,12 +204,33 @@ export default function BlogPage() {
             padding: '12px 22px',
             border: 'none',
             borderRadius: '8px',
-            cursor: 'pointer',
+            cursor: loading ? 'not-allowed' : 'pointer',
           }}
         >
           Search
         </button>
+
+        <button
+          type="button"
+          disabled={loading}
+          onClick={() => {
+            setSearch('');
+            void loadPosts();
+          }}
+          style={{
+            background: '#f3f4f6',
+            color: '#374151',
+            padding: '12px 18px',
+            border: '1px solid #d1d5db',
+            borderRadius: '8px',
+            cursor: loading ? 'not-allowed' : 'pointer',
+          }}
+        >
+          Clear
+        </button>
       </form>
+
+      {/* LOADING */}
 
       {loading && (
         <p style={{ textAlign: 'center', padding: '40px' }}>
@@ -168,8 +238,11 @@ export default function BlogPage() {
         </p>
       )}
 
+      {/* ERROR */}
+
       {error && (
         <div
+          role="alert"
           style={{
             background: '#fee2e2',
             color: '#991b1b',
@@ -179,8 +252,10 @@ export default function BlogPage() {
           }}
         >
           {error}
+
           <button
-            onClick={() => loadPosts(search)}
+            type="button"
+            onClick={() => void loadPosts(search)}
             style={{
               marginLeft: '12px',
               textDecoration: 'underline',
@@ -194,6 +269,8 @@ export default function BlogPage() {
         </div>
       )}
 
+      {/* EMPTY RESULTS */}
+
       {!loading && !error && posts.length === 0 && (
         <div
           style={{
@@ -206,11 +283,14 @@ export default function BlogPage() {
           <h2 style={{ fontSize: '22px', fontWeight: 'bold' }}>
             No posts found
           </h2>
+
           <p style={{ color: '#6b7280', marginTop: '10px' }}>
-            Be the first to share your travel experience!
+            Try another search or be the first to share your travel experience!
           </p>
         </div>
       )}
+
+      {/* BLOG POSTS */}
 
       <section
         style={{
@@ -231,6 +311,8 @@ export default function BlogPage() {
                 boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
               }}
             >
+              {/* TAGS */}
+
               <div
                 style={{
                   color: '#2563eb',
@@ -239,21 +321,29 @@ export default function BlogPage() {
                 }}
               >
                 {post.tags?.map((tag) => (
-                  <span
+                  <button
                     key={tag}
+                    type="button"
+                    onClick={() => void handleTagClick(tag)}
                     style={{
                       display: 'inline-block',
                       background: '#eff6ff',
+                      color: '#2563eb',
                       padding: '5px 9px',
                       borderRadius: '20px',
                       marginRight: '6px',
                       marginBottom: '5px',
+                      border: 'none',
+                      cursor: 'pointer',
                     }}
+                    title={`Search posts tagged ${tag}`}
                   >
                     #{tag}
-                  </span>
+                  </button>
                 ))}
               </div>
+
+              {/* TITLE */}
 
               <h2
                 style={{
@@ -264,6 +354,8 @@ export default function BlogPage() {
               >
                 {post.title}
               </h2>
+
+              {/* IMAGE */}
 
               {post.images?.[0] && (
                 <img
@@ -279,6 +371,8 @@ export default function BlogPage() {
                 />
               )}
 
+              {/* CONTENT */}
+
               <p
                 style={{
                   color: '#6b7280',
@@ -292,6 +386,8 @@ export default function BlogPage() {
                   : post.content}
               </p>
 
+              {/* AUTHOR */}
+
               <p
                 style={{
                   color: '#9ca3af',
@@ -301,6 +397,8 @@ export default function BlogPage() {
               >
                 By {getAuthorName(post)}
               </p>
+
+              {/* ACTIONS */}
 
               <div
                 style={{
@@ -312,17 +410,18 @@ export default function BlogPage() {
                 }}
               >
                 <button
-                  onClick={() => handleLike(post._id)}
+                  type="button"
+                  onClick={() => void handleLike(post._id)}
                   disabled={liking === post._id}
                   style={{
                     background: 'none',
                     border: 'none',
-                    cursor: 'pointer',
+                    cursor: liking === post._id ? 'wait' : 'pointer',
                     color: '#dc2626',
                     fontSize: '15px',
                   }}
                 >
-                  ♥ {post.likes?.length || 0}
+                  ♥ {likeCounts[post._id] ?? post.likes?.length ?? 0}
                 </button>
 
                 <Link
