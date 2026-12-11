@@ -1,0 +1,370 @@
+
+'use client';
+
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+
+import {
+  createBlogPost,
+  uploadBlogImages,
+  type PostStatus,
+} from '../../../lib/blog-api';
+
+import { useAuth } from '../../../lib/auth-context';
+
+export default function CreateBlogPostClient() {
+  const router = useRouter();
+  const { user } = useAuth();
+
+  const [title, setTitle] = useState('');
+  const [content, setContent] = useState('');
+  const [tags, setTags] = useState('');
+  const [images, setImages] = useState<File[]>([]);
+
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  function handleImagesChange(
+    event: React.ChangeEvent<HTMLInputElement>
+  ) {
+    const selectedFiles = Array.from(event.target.files || []);
+
+    if (selectedFiles.length > 5) {
+      setError('You can upload a maximum of 5 images.');
+      event.target.value = '';
+      return;
+    }
+
+    const validFiles = selectedFiles.every(
+      (file) =>
+        ['image/jpeg', 'image/png'].includes(file.type) &&
+        file.size <= 5 * 1024 * 1024
+    );
+
+    if (!validFiles) {
+      setError('Only JPG and PNG images up to 5 MB each are allowed.');
+      event.target.value = '';
+      return;
+    }
+
+    setError('');
+    setImages(selectedFiles);
+  }
+
+  async function handleCreatePost(status: PostStatus) {
+    setError('');
+
+    if (!user) {
+      router.push('/login');
+      return;
+    }
+
+    if (!title.trim() || !content.trim()) {
+      setError('Please enter a title and post content.');
+      return;
+    }
+
+    const postTags = tags
+      .split(',')
+      .map((tag) => tag.trim().replace(/^#/, ''))
+      .filter(Boolean);
+
+    if (postTags.length > 5) {
+      setError('You can add a maximum of 5 tags.');
+      return;
+    }
+
+    if (postTags.some((tag) => tag.length > 30)) {
+      setError('Each tag must be 30 characters or less.');
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const newPost = await createBlogPost({
+        title: title.trim(),
+        content: content.trim(),
+        tags: postTags,
+        status,
+      });
+
+      if (images.length > 0) {
+        try {
+          await uploadBlogImages(newPost._id, images);
+        } catch {
+          if (status === 'draft') {
+            router.push('/blog/my-posts');
+          } else {
+            router.push(`/blog/${newPost._id}`);
+          }
+          return;
+        }
+      }
+
+      if (status === 'draft') {
+        router.push('/blog/my-posts');
+      } else {
+        router.push(`/blog/${newPost._id}`);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Something went wrong while creating your post.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    handleCreatePost('published');
+  }
+
+  return (
+    <main
+      style={{
+        maxWidth: '850px',
+        margin: '0 auto',
+        padding: '40px 24px',
+        color: '#1f2937',
+      }}
+    >
+      <Link
+        href="/blog"
+        style={{
+          color: '#2563eb',
+          textDecoration: 'none',
+        }}
+      >
+        ← Back to Blog
+      </Link>
+
+      <h1
+        style={{
+          fontSize: '32px',
+          fontWeight: 'bold',
+          marginTop: '25px',
+          marginBottom: '10px',
+        }}
+      >
+        Create a Blog Post
+      </h1>
+
+      <p style={{ color: '#6b7280', marginBottom: '30px' }}>
+        Share your travel experiences and stories with the community.
+        You can publish your post now or save it as a draft.
+      </p>
+
+      <form onSubmit={handleSubmit}>
+        <div style={{ marginBottom: '25px' }}>
+          <label
+            htmlFor="title"
+            style={{
+              display: 'block',
+              fontWeight: '600',
+              marginBottom: '10px',
+            }}
+          >
+            Post Title
+          </label>
+
+          <input
+            id="title"
+            type="text"
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="Enter your blog post title"
+            maxLength={200}
+            required
+            style={{
+              width: '100%',
+              padding: '14px',
+              border: '1px solid #d1d5db',
+              borderRadius: '8px',
+              fontSize: '15px',
+            }}
+          />
+        </div>
+
+        <div style={{ marginBottom: '25px' }}>
+          <label
+            htmlFor="content"
+            style={{
+              display: 'block',
+              fontWeight: '600',
+              marginBottom: '10px',
+            }}
+          >
+            Post Content
+          </label>
+
+          <textarea
+            id="content"
+            value={content}
+            onChange={(event) => setContent(event.target.value)}
+            placeholder="Write your travel story here..."
+            rows={12}
+            required
+            style={{
+              width: '100%',
+              padding: '14px',
+              border: '1px solid #d1d5db',
+              borderRadius: '8px',
+              fontSize: '15px',
+              resize: 'vertical',
+              lineHeight: '1.7',
+            }}
+          />
+        </div>
+
+        <div style={{ marginBottom: '25px' }}>
+          <label
+            htmlFor="tags"
+            style={{
+              display: 'block',
+              fontWeight: '600',
+              marginBottom: '10px',
+            }}
+          >
+            Tags
+          </label>
+
+          <input
+            id="tags"
+            type="text"
+            value={tags}
+            onChange={(event) => setTags(event.target.value)}
+            placeholder="Travel, Hotels, Adventure"
+            style={{
+              width: '100%',
+              padding: '14px',
+              border: '1px solid #d1d5db',
+              borderRadius: '8px',
+              fontSize: '15px',
+            }}
+          />
+
+          <small style={{ color: '#6b7280' }}>
+            Separate tags with commas. Maximum 5 tags, 30 characters each.
+          </small>
+        </div>
+
+        <div style={{ marginBottom: '25px' }}>
+          <label
+            htmlFor="images"
+            style={{
+              display: 'block',
+              fontWeight: '600',
+              marginBottom: '10px',
+            }}
+          >
+            Upload Images
+          </label>
+
+          <input
+            id="images"
+            type="file"
+            accept="image/jpeg,image/png"
+            multiple
+            onChange={handleImagesChange}
+            style={{
+              width: '100%',
+              padding: '12px',
+              border: '1px dashed #9ca3af',
+              borderRadius: '8px',
+            }}
+          />
+
+          <small style={{ color: '#6b7280' }}>
+            JPG or PNG only. Maximum 5 images, 5 MB each.
+          </small>
+
+          {images.length > 0 && (
+            <div style={{ marginTop: '12px' }}>
+              <strong>Selected images:</strong>
+
+              {images.map((image, index) => (
+                <p key={`${image.name}-${index}`}>
+                  {image.name}
+                </p>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {error && (
+          <div
+            role="alert"
+            style={{
+              background: '#fef2f2',
+              color: '#b91c1c',
+              padding: '14px',
+              borderRadius: '8px',
+              marginBottom: '20px',
+            }}
+          >
+            {error}
+          </div>
+        )}
+
+        <div
+          style={{
+            display: 'flex',
+            gap: '12px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => handleCreatePost('draft')}
+            style={{
+              background: loading ? '#9ca3af' : '#d97706',
+              color: 'white',
+              padding: '14px 28px',
+              border: 'none',
+              borderRadius: '8px',
+              cursor: loading ? 'not-allowed' : 'pointer',
+              fontWeight: '600',
+            }}
+          >
+            {loading ? 'Saving...' : 'Save as Draft'}
+          </button>
+
+          <button
+            type="submit"
+            disabled={loading}
+            style={{
+              background: loading ? '#93c5fd' : '#2563eb',
+              color: 'white',
+              padding: '14px 28px',
+              border: 'none',
+              borderRadius: '8px',
+              cursor: loading ? 'not-allowed' : 'pointer',
+              fontWeight: '600',
+            }}
+          >
+            {loading ? 'Publishing...' : 'Publish Post'}
+          </button>
+
+          <Link
+            href="/blog"
+            style={{
+              padding: '14px 28px',
+              border: '1px solid #d1d5db',
+              borderRadius: '8px',
+              textDecoration: 'none',
+              color: '#374151',
+            }}
+          >
+            Cancel
+          </Link>
+        </div>
+      </form>
+    </main>
+  );
+}
