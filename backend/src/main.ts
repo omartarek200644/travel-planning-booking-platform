@@ -1,25 +1,37 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe as NestValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
+import { NestExpressApplication } from '@nestjs/platform-express';
+import { join } from 'path';
+import cookieParser from 'cookie-parser';
+
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
-import { ValidationPipe } from './common/pipes/validation.pipe';
+import { SessionExpiryGuard } from './auth/guards/session-expiry.guard';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { rawBody: true });
+  const app = await NestFactory.create<NestExpressApplication>(
+    AppModule,
+    { rawBody: true },
+  );
 
-  // Global prefix
+  // Parse cookies so JWT strategies can read access_token and refresh_token
+  app.use(cookieParser());
+
+  // Serve uploaded blog images
+  app.useStaticAssets(join(process.cwd(), 'uploads'), {
+    prefix: '/uploads/',
+  });
+
   app.setGlobalPrefix('api');
 
-  // CORS for frontend integration
   app.enableCors({
     origin: process.env.FRONTEND_URL ?? 'http://localhost:3001',
-    credentials: true, // Required for httpOnly cookies
+    credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'Cookie'],
   });
 
-  // Global validation pipe (class-validator + class-transformer)
   app.useGlobalPipes(
     new NestValidationPipe({
       whitelist: true,
@@ -31,13 +43,12 @@ async function bootstrap() {
     }),
   );
 
-  // Custom validation pipe for DTOs (optional, can be used per-controller)
-  // app.useGlobalPipes(new ValidationPipe());
+  const sessionExpiryGuard = app.get(SessionExpiryGuard);
+  app.useGlobalGuards(sessionExpiryGuard);
 
-  // Global exception filter for consistent error responses
+  // Global exception filter
   app.useGlobalFilters(new HttpExceptionFilter());
 
-  // Swagger/OpenAPI documentation
   const config = new DocumentBuilder()
     .setTitle('Travel Planning & Booking Platform API')
     .setDescription('Backend API for Travel Planning and Booking Platform')
@@ -75,7 +86,9 @@ async function bootstrap() {
 
   const port = process.env.PORT ?? 3000;
   await app.listen(port);
+
   console.log(`🚀 Application running on: http://localhost:${port}`);
   console.log(`📚 Swagger docs available at: http://localhost:${port}/api/docs`);
 }
+
 void bootstrap();

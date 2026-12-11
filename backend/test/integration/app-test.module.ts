@@ -2,7 +2,9 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { CommonModule } from '../../src/common/common.module';
 import { UsersService } from '../../src/users/users.service';
+import { UsersService } from '../../src/users/users.service';
 import { AdminService } from '../../src/admin/admin.service';
+import { AuditLogService } from '../../src/admin/audit-log.service';
 import { AuthService } from '../../src/auth/auth.service';
 import { AuthController } from '../../src/auth/auth.controller';
 import { UsersController } from '../../src/users/users.controller';
@@ -35,15 +37,23 @@ function createMockUser(overrides: Partial<any> = {}) {
     lockedUntil: null,
     emailVerified: true,
     lastLoginAt: null,
+    lastActivityAt: null,
     preferences: [],
     avatarUrl: null,
     fullName: 'Test User',
     isActive: true,
     isAdmin: false,
     isModerator: false,
+    termsAccepted: false,
+    phoneNumber: null,
+    mustChangePassword: false,
+    refreshTokenHash: null,
     comparePassword: async (pwd: string) => pwd === 'TestPass123',
     incrementFailedLogin: async () => {},
     resetFailedLogin: async () => {},
+    setRefreshToken: async () => {},
+    revokeRefreshToken: async () => {},
+    verifyRefreshToken: async () => true,
     save: async function() { return this; },
     ...overrides,
   };
@@ -178,18 +188,34 @@ const mockAdminService = {
     return assignments;
   }),
   revokeModeratorAssignment: jest.fn(async (assignmentId: string) => {}),
+  getAllBookings: jest.fn(async (page = 1, limit = 20) => ({ bookings: [], total: 0 })),
+  getReports: jest.fn(async (page = 1, limit = 20) => ({ reports: [], total: 0 })),
+  handleReport: jest.fn(async (reportId: string, action: string) => {}),
+  deleteContent: jest.fn(async (type: string, id: string) => {}),
 };
+
+// Mock AuditLogService
+const mockAuditLogService = {
+  logAction: jest.fn(async (params: any) => {}),
+  findAll: jest.fn(async (page = 1, limit = 50) => ({ logs: [], total: 0, page, limit })),
+};
+
 
 // Mock AuthService
 const mockAuthService = {
   register: jest.fn(async (dto: any, res: any) => {
+    if (!dto.termsAccepted) throw new Error('Terms and privacy policy must be accepted');
     const user = await mockUsersService.create(dto);
     const accessToken = `mock-access-token-${user.id}`;
     const refreshToken = `mock-refresh-token-${user.id}`;
 
-    // Set cookies
-    res.cookie('access_token', accessToken, { httpOnly: true, sameSite: 'lax', path: '/' });
-    res.cookie('refresh_token', refreshToken, { httpOnly: true, sameSite: 'lax', path: '/' });
+    // Set cookies - simulate set-cookie header
+    const cookies = [
+      `access_token=${accessToken}; HttpOnly; SameSite=Lax; Path=/; Max-Age=900`,
+      `refresh_token=${refreshToken}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800`,
+    ];
+    res.setHeader('set-cookie', cookies);
+    (res as any).cookies = { access_token: accessToken, refresh_token: refreshToken };
 
     return {
       user: {
@@ -206,13 +232,18 @@ const mockAuthService = {
   login: jest.fn(async (dto: any, res: any) => {
     const user = await mockUsersService.findByEmail(dto.email);
     if (!user) throw new Error('Invalid credentials');
+    if (user.status === UserStatus.SUSPENDED) throw new Error('account suspended');
     if (user.status !== UserStatus.ACTIVE) throw new Error('Account is not active');
 
     const accessToken = `mock-access-token-${user.id}`;
     const refreshToken = `mock-refresh-token-${user.id}`;
 
-    res.cookie('access_token', accessToken, { httpOnly: true, sameSite: 'lax', path: '/' });
-    res.cookie('refresh_token', refreshToken, { httpOnly: true, sameSite: 'lax', path: '/' });
+    const cookies = [
+      `access_token=${accessToken}; HttpOnly; SameSite=Lax; Path=/; Max-Age=900`,
+      `refresh_token=${refreshToken}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800`,
+    ];
+    res.setHeader('set-cookie', cookies);
+    (res as any).cookies = { access_token: accessToken, refresh_token: refreshToken };
 
     return {
       user: {
@@ -226,9 +257,14 @@ const mockAuthService = {
       accessToken,
     };
   }),
-  logout: jest.fn(async (res: any) => {
-    res.clearCookie('access_token', { path: '/' });
-    res.clearCookie('refresh_token', { path: '/' });
+  logout: jest.fn(async (userId: string, res: any) => {
+    // Mock revoke refresh token
+    const cookies = [
+      'access_token=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0',
+      'refresh_token=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0',
+    ];
+    res.setHeader('set-cookie', cookies);
+    (res as any).cookies = { access_token: '', refresh_token: '' };
     return { message: 'Logged out successfully' };
   }),
   refreshTokens: jest.fn(async (req: any, res: any) => {
@@ -243,8 +279,12 @@ const mockAuthService = {
     const newAccessToken = `mock-access-token-${user.id}`;
     const newRefreshToken = `mock-refresh-token-${user.id}`;
 
-    res.cookie('access_token', newAccessToken, { httpOnly: true, sameSite: 'lax', path: '/' });
-    res.cookie('refresh_token', newRefreshToken, { httpOnly: true, sameSite: 'lax', path: '/' });
+    const cookies = [
+      `access_token=${newAccessToken}; HttpOnly; SameSite=Lax; Path=/; Max-Age=900`,
+      `refresh_token=${newRefreshToken}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800`,
+    ];
+    res.setHeader('set-cookie', cookies);
+    (res as any).cookies = { access_token: newAccessToken, refresh_token: newRefreshToken };
 
     return {
       user: {
@@ -275,8 +315,12 @@ const mockAuthService = {
   }),
   deactivateAccount: jest.fn(async (userId: string, res: any) => {
     await mockUsersService.deactivateAccount(userId);
-    res.clearCookie('access_token', { path: '/' });
-    res.clearCookie('refresh_token', { path: '/' });
+    const cookies = [
+      'access_token=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0',
+      'refresh_token=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0',
+    ];
+    res.setHeader('set-cookie', cookies);
+    (res as any).cookies = { access_token: '', refresh_token: '' };
   }),
 };
 
@@ -304,12 +348,32 @@ const mockAssignmentModel = {};
       useValue: mockUsersService,
     },
     {
+      provide: 'UsersService',
+      useValue: mockUsersService,
+    },
+    {
       provide: AdminService,
+      useValue: mockAdminService,
+    },
+    {
+      provide: 'AdminService',
       useValue: mockAdminService,
     },
     {
       provide: AuthService,
       useValue: mockAuthService,
+    },
+    {
+      provide: 'AuthService',
+      useValue: mockAuthService,
+    },
+    {
+      provide: AuditLogService,
+      useValue: mockAuditLogService,
+    },
+    {
+      provide: 'AuditLogService',
+      useValue: mockAuditLogService,
     },
     {
       provide: getModelToken('User'),

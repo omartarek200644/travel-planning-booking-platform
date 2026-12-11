@@ -1,5 +1,12 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiCookieAuth, ApiParam, ApiQuery } from '@nestjs/swagger';
+
+import {
+  Controller, Get, Post, Patch, Delete,
+  Body, Param, Query, UseGuards,
+} from '@nestjs/common';
+import {
+  ApiTags, ApiOperation, ApiResponse, ApiBearerAuth,
+  ApiCookieAuth, ApiParam, ApiQuery,
+} from '@nestjs/swagger';
 import { AdminService } from './admin.service';
 import { CreateModeratorDto } from './dto/create-moderator.dto';
 import { UpdateAccountStatusDto } from './dto/update-account-status.dto';
@@ -32,8 +39,12 @@ export class AdminController {
   @ApiResponse({ status: 201, description: 'Moderator created', type: UserResponseDto })
   @ApiResponse({ status: 400, description: 'Validation error or invalid provider ID' })
   @ApiResponse({ status: 409, description: 'Email already registered' })
-  async createModerator(@Body() createModeratorDto: CreateModeratorDto): Promise<UserResponseDto> {
-    const user = await this.adminService.createModerator(createModeratorDto);
+  async createModerator(
+    @Body() createModeratorDto: CreateModeratorDto,
+    @CurrentUser() admin: JwtPayload,
+  ): Promise<UserResponseDto> {
+    const user = await this.adminService.createModerator(createModeratorDto, admin.sub);
+
     return {
       id: user._id.toString(),
       email: user.email,
@@ -47,17 +58,28 @@ export class AdminController {
   @Get('accounts')
   @ApiOperation({ summary: 'List all accounts with pagination and filters' })
   @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
-  @ApiQuery({ name: 'limit', required: false, type: Number, example: 20 })
+  @ApiQuery({ name: 'limit', required: false, type: Number, example: 10 })
   @ApiQuery({ name: 'role', required: false, enum: UserRole })
   @ApiQuery({ name: 'status', required: false, enum: UserStatus })
   @ApiResponse({ status: 200, description: 'Paginated list of accounts' })
   async findAllAccounts(
     @Query('page') page = 1,
-    @Query('limit') limit = 20,
+    @Query('limit') limit = 10,
     @Query('role') role?: UserRole,
     @Query('status') status?: UserStatus,
-  ): Promise<{ users: UserResponseDto[]; total: number; page: number; limit: number }> {
-    const result = await this.adminService.findAllAccounts(Number(page), Number(limit), role, status);
+  ): Promise<{
+    users: UserResponseDto[];
+    total: number;
+    page: number;
+    limit: number;
+  }> {
+    const result = await this.adminService.findAllAccounts(
+      Number(page),
+      Number(limit),
+      role,
+      status,
+    );
+
     return {
       ...result,
       users: result.users.map((user) => ({
@@ -82,7 +104,12 @@ export class AdminController {
     @Body() updateAccountStatusDto: UpdateAccountStatusDto,
     @CurrentUser() admin: JwtPayload,
   ): Promise<UserResponseDto> {
-    const user = await this.adminService.updateAccountStatus(userId, updateAccountStatusDto, admin.sub);
+    const user = await this.adminService.updateAccountStatus(
+      userId,
+      updateAccountStatusDto,
+      admin.sub,
+    );
+
     return {
       id: user._id.toString(),
       email: user.email,
@@ -108,6 +135,7 @@ export class AdminController {
       { status: UserStatus.ACTIVE },
       admin.sub,
     );
+
     return {
       id: user._id.toString(),
       email: user.email,
@@ -120,42 +148,52 @@ export class AdminController {
 
   @Patch('providers/:type/:id/deactivate')
   @ApiOperation({ summary: 'Deactivate a hotel or airline provider' })
-  @ApiParam({ name: 'type', enum: ProviderType, description: 'Provider type (hotel or airline)' })
+  @ApiParam({ name: 'type', enum: ProviderType })
   @ApiParam({ name: 'id', description: 'Provider ID' })
   @ApiResponse({ status: 200, description: 'Provider deactivated' })
   @ApiResponse({ status: 400, description: 'Invalid provider ID' })
   async deactivateProvider(
     @Param('type') type: ProviderType,
     @Param('id') providerId: string,
+    @CurrentUser() admin: JwtPayload,
   ): Promise<{ message: string }> {
-    await this.adminService.updateProviderStatus(type, providerId, false);
+    await this.adminService.updateProviderStatus(type, providerId, false, admin.sub, admin.email);
     return { message: `${type} deactivated successfully` };
   }
 
   @Patch('providers/:type/:id/reactivate')
   @ApiOperation({ summary: 'Reactivate a hotel or airline provider' })
-  @ApiParam({ name: 'type', enum: ProviderType, description: 'Provider type (hotel or airline)' })
+  @ApiParam({ name: 'type', enum: ProviderType })
   @ApiParam({ name: 'id', description: 'Provider ID' })
   @ApiResponse({ status: 200, description: 'Provider reactivated' })
   @ApiResponse({ status: 400, description: 'Invalid provider ID' })
   async reactivateProvider(
     @Param('type') type: ProviderType,
     @Param('id') providerId: string,
+    @CurrentUser() admin: JwtPayload,
   ): Promise<{ message: string }> {
-    await this.adminService.updateProviderStatus(type, providerId, true);
+    await this.adminService.updateProviderStatus(type, providerId, true, admin.sub, admin.email);
     return { message: `${type} reactivated successfully` };
   }
 
   @Get('bookings')
   @ApiOperation({ summary: 'Get all platform bookings (admin view)' })
   @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
-  @ApiQuery({ name: 'limit', required: false, type: Number, example: 20 })
+  @ApiQuery({ name: 'limit', required: false, type: Number, example: 10 })
+  @ApiQuery({ name: 'type', required: false, enum: ['flight', 'hotel'], description: 'Filter by booking type' })
+  @ApiQuery({ name: 'status', required: false, description: 'Filter by booking status' })
+  @ApiQuery({ name: 'dateFrom', required: false, type: String, description: 'Filter by date from (ISO string)' })
+  @ApiQuery({ name: 'dateTo', required: false, type: String, description: 'Filter by date to (ISO string)' })
   @ApiResponse({ status: 200, description: 'Paginated list of all bookings' })
   async getAllBookings(
     @Query('page') page = 1,
-    @Query('limit') limit = 20,
+    @Query('limit') limit = 10,
+    @Query('type') type?: 'flight' | 'hotel',
+    @Query('status') status?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
   ): Promise<{ bookings: BookingSummary[]; total: number }> {
-    return this.adminService.getAllBookings(Number(page), Number(limit));
+    return this.adminService.getAllBookings(Number(page), Number(limit), type, status, dateFrom, dateTo);
   }
 
   @Get('reports')
@@ -185,7 +223,7 @@ export class AdminController {
 
   @Delete('content/:type/:id')
   @ApiOperation({ summary: 'Delete inappropriate content' })
-  @ApiParam({ name: 'type', description: 'Content type (post, comment, etc.)' })
+  @ApiParam({ name: 'type', description: 'Content type' })
   @ApiParam({ name: 'id', description: 'Content ID' })
   @ApiResponse({ status: 200, description: 'Content deleted' })
   @ApiResponse({ status: 404, description: 'Content not found' })

@@ -11,7 +11,13 @@ export interface IBookingAdminProvider {
   readonly providerType: 'FLIGHT' | 'HOTEL';
 
   /**
-   * Fetch paginated bookings for admin dashboard
+   * Fetch paginated bookings for admin dashboard with filters
    */
-  findAllForAdmin(page: number, limit: number): Promise<{ bookings: BookingSummary[]; total: number }>;
+  findAllForAdmin(
+    page: number,
+    limit: number,
+    status?: string,
+    dateFrom?: string,
+    dateTo?: string,
+  ): Promise<{ bookings: BookingSummary[]; total: number }>;
 }

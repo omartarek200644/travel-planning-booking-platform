@@ -23,6 +23,7 @@ export class UsersService {
     const user = new this.userModel({
       ...registerDto,
       passwordHash: registerDto.password, // Will be hashed by pre-save hook
+      termsAccepted: registerDto.termsAccepted,
     });
 
     return user.save();
@@ -67,6 +68,7 @@ export class UsersService {
 
     if (updateProfileDto.firstName) user.firstName = updateProfileDto.firstName;
     if (updateProfileDto.lastName) user.lastName = updateProfileDto.lastName;
+    if (updateProfileDto.phoneNumber) user.phoneNumber = updateProfileDto.phoneNumber;
     if (updateProfileDto.preferences) {
       user.preferences = updateProfileDto.preferences.split(',').map((p) => p.trim()).filter(Boolean);
     }
@@ -91,12 +93,42 @@ export class UsersService {
 
   async deactivateAccount(userId: string | Types.ObjectId): Promise<void> {
     const user = await this.findByIdOrThrow(userId);
+
+    // ACC-12: Check for upcoming Confirmed bookings
+    // TODO: Integrate with FlightBookingsService and HotelBookingsService
+    // const hasUpcomingBookings = await this.checkUpcomingConfirmedBookings(userId);
+    // if (hasUpcomingBookings) {
+    //   throw new BadRequestException('Cannot deactivate account with upcoming confirmed bookings');
+    // }
+
     user.status = UserStatus.DEACTIVATED;
     await user.save();
   }
 
+  // ACC-12: Placeholder for checking upcoming confirmed bookings
+  // Will be implemented when flight/hotel booking services are available
+  private async checkUpcomingConfirmedBookings(userId: string | Types.ObjectId): Promise<boolean> {
+    // TODO: Check FlightBooking where userId = userId, status = 'CONFIRMED', flight departure > now
+    // TODO: Check HotelBooking where userId = userId, status = 'CONFIRMED', checkIn > now
+    return false;
+  }
+
   async updateLastLogin(userId: string | Types.ObjectId): Promise<void> {
     await this.userModel.findByIdAndUpdate(userId, { lastLoginAt: new Date() }).exec();
+  }
+
+  async updateLastActivity(userId: string | Types.ObjectId): Promise<void> {
+    await this.userModel.findByIdAndUpdate(userId, { lastActivityAt: new Date() }).exec();
+  }
+
+  async setRefreshToken(userId: string, refreshToken: string): Promise<void> {
+    const user = await this.findByIdOrThrow(userId);
+    await user.setRefreshToken(refreshToken);
+  }
+
+  async revokeRefreshToken(userId: string): Promise<void> {
+    const user = await this.findByIdOrThrow(userId);
+    await user.revokeRefreshToken();
   }
 
   async incrementFailedLogin(userId: string | Types.ObjectId): Promise<void> {
@@ -148,6 +180,10 @@ export class UsersService {
     const user = await this.findByIdOrThrow(userId);
     user.status = status;
     return user.save();
+  }
+
+  async clearMustChangePassword(userId: string | Types.ObjectId): Promise<void> {
+    await this.userModel.findByIdAndUpdate(userId, { mustChangePassword: false }).exec();
   }
 
   async findAll(filter: Record<string, unknown> = {}, page = 1, limit = 20): Promise<{ users: UserDocument[]; total: number; page: number; limit: number }> {

@@ -19,12 +19,12 @@ export class UserResponseDto {
 
   @ApiProperty({ example: 'John Doe' })
   fullName: string;
+
+  @ApiProperty({ required: false, example: '507f1f77bcf86cd799439011' })
+  assignedAirlineId?: string;
 }
 
 export class AuthResponseDto {
   @ApiProperty({ type: UserResponseDto })
   user: UserResponseDto;
-
-  @ApiProperty({ example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...' })
-  accessToken: string;
 }
