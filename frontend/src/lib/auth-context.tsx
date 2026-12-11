@@ -1,3 +1,4 @@
+'use client';
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 
@@ -7,7 +8,10 @@ interface User {
   firstName: string;
   lastName: string;
   fullName: string;
+  assignedAirlineId?: string;
   role: string;
+  createdAt?: string;
+
 }
 
 interface AuthContextType {

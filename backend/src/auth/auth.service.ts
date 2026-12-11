@@ -185,6 +185,7 @@ export class AuthService {
       lastName: user.lastName,
       role: user.role,
       fullName: `${user.firstName} ${user.lastName}`,
+      assignedAirlineId: user.assignedAirlineId?.toString(),
     };
   }
 }

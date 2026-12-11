@@ -438,6 +438,21 @@ flight.arrivalTime = updatedArrival.toUTC().toJSDate();
       refundedBookings,
     };
   }
+  async getAirlineFlights(assignedAirlineId: string | undefined) {
+  if (!assignedAirlineId || !Types.ObjectId.isValid(assignedAirlineId)) {
+    throw new ForbiddenException('Invalid airline assignment');
+  }
+
+  return this.flightModel
+    .find({
+      airlineId: new Types.ObjectId(assignedAirlineId),
+    })
+    .populate('airlineId')
+    .populate('departureAirportId')
+    .populate('arrivalAirportId')
+    .sort({ departureTime: 1 })
+    .lean();
+}
     async getFlightBookings(
     flightId: string,
     assignedAirlineId: string | undefined,
@@ -459,9 +474,9 @@ flight.arrivalTime = updatedArrival.toUTC().toJSDate();
     }
 
     return this.bookingModel.find({
-      flightId: new Types.ObjectId(flightId),
-      status: { $in: ['CONFIRMED', 'COMPLETED'] },
-    }).lean();
+  flightId: new Types.ObjectId(flightId),
+  status: { $in: ['CONFIRMED', 'COMPLETED', 'CANCELLED'] },
+}).lean();
   }
 
   async exportPassengers(
