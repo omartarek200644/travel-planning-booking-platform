@@ -51,3 +51,29 @@ Tool: Claude (chat). Each entry: what was asked, what was reviewed or fixed.
    Req: GEN-14, GEN-15
    Asked for the navbar to wrap on phone widths. Checked the pages at
    iPhone 12 Pro width.
+10. Booking details page
+   Req: FLT-25
+   Built a details page for My bookings showing the reference, status, flight,
+   passengers, payment, and the cancellation and refund section. Added a
+   backend endpoint that returns a booking in any status, since the existing
+   one only returns confirmed bookings. Reviewed the generated code and tested
+   it on a confirmed booking.
+
+11. E-ticket PDF layout
+   Req: FLT-23
+   Redesigned the e-ticket PDF with a header band, flight card, passenger
+   table, total paid, and a check-in note. Kept the existing service interface
+   so no other code changed. Reviewed the output and tested the download.
+
+12. Suspense and hydration fixes on booking pages
+   Req: GEN-14
+   Fixed Next.js errors from reading URL parameters outside a Suspense
+   boundary by wrapping the details page and the route guard in Suspense.
+   Cleared the dev cache after a hydration warning.
+
+13. Guest redirect to login and back
+   Req: ACC-10
+   Built a route guard for booking, checkout, and My bookings that sends guests
+   to login with a next address. Updated the login page to return users to
+   that address and show a notice explaining why login is needed. Reviewed the
+   code and tested it from the search page.
