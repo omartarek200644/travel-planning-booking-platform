@@ -73,7 +73,7 @@ export default function EditBlogPostClient() {
             ? data.author
             : data.author._id || data.author.id;
 
-        if (String(authorId) !== String(user.id)) {
+        if (String(authorId) !== String(user?.id)) {
           setError('You are not authorized to edit this post.');
           return;
         }
