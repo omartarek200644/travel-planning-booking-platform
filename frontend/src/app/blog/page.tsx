@@ -2,7 +2,6 @@
 import { getPublishedPosts } from '../../lib/blog-api';
 import BlogListingClient from './BlogListingClient';
 
-export const dynamic = 'force-dynamic';
 
 export default async function BlogPage() {
   try {
