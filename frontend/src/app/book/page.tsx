@@ -115,8 +115,8 @@ function BookForm() {
         </div>
 
         <div className="border p-4 space-y-1">
-          <p>Baggage fee: {hold.baggageFee.toFixed(2)} USD</p>
-          <p className="font-semibold">Total: {hold.totalPrice.toFixed(2)} USD</p>
+          <p>Baggage fee: {hold.baggageFee.toFixed(2)} EGP</p>
+          <p className="font-semibold">Total: {hold.totalPrice.toFixed(2)} EGP</p>
         </div>
 
         <p className="text-sm text-gray-600">Seats are held for 10 minutes.</p>

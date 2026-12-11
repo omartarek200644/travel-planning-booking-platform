@@ -64,7 +64,7 @@ function ConfirmationContent() {
         <p>
           Cabin: {booking.cabinClass} · {booking.seats} seat(s)
         </p>
-        <p>Total paid: {booking.totalPrice.toFixed(2)} USD</p>
+        <p>Total paid: {booking.totalPrice.toFixed(2)} EGP</p>
       </div>
 
       <section>

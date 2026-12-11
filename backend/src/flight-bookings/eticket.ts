@@ -128,7 +128,7 @@ export function buildETicketPdf(data: ETicketData): Promise<Buffer> {
       .fillColor(COLORS.text)
       .font('Helvetica-Bold')
       .fontSize(18)
-      .text(`${data.totalPrice.toFixed(2)} USD`, LEFT, paymentY + 14, {
+      .text(`${data.totalPrice.toFixed(2)} EGP`, LEFT, paymentY + 14, {
         width: CONTENT_WIDTH,
         align: 'right',
       });

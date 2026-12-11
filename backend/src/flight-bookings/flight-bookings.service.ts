@@ -26,8 +26,7 @@ import { assertTransition, BookingStatus } from '../bookings/booking-status';
 
 const HOLD_MINUTES = 10;
 const EXPIRY_CHECK_MS = 60_000;
-const CURRENCY = 'usd'; // TODO: confirm the single currency with PAY-04
-
+const CURRENCY = 'egp'; // PAY-04: single platform currency
 @Injectable()
 export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(FlightBookingsService.name);
