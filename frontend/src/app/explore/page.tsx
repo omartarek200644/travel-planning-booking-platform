@@ -2,46 +2,17 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 
-type Budget = {
-  _id: string;
-  category: string;
-  amount: number;
-  currency: string;
-};
-
-type Activity = {
-  _id: string;
-  name: string;
-  description?: string;
-  time?: string;
-  cost?: number;
-  images?: string[];
-};
-
 type ItineraryDay = {
-  _id: string;
+  _id?: string;
   dayNumber: number;
-  date: string;
+  date?: string;
   city: string;
-  notes?: string;
-  activities?: Activity[];
-  budgets?: Budget[];
-};
-
-type TransportCost = {
-  _id: string;
-  dayNumber: number;
-  fromCity: string;
-  toCity: string;
-  amount: number;
-  currency: string;
 };
 
 type Itinerary = {
@@ -49,301 +20,414 @@ type Itinerary = {
   title: string;
   description?: string;
   country?: string;
-  startDate: string;
-  displayCurrency?: string;
-  isPublic: boolean;
-  clonedFrom?: string;
+  startDate?: string;
   days: ItineraryDay[];
-  transportCosts?: TransportCost[];
+  isPublic: boolean;
 };
 
-function formatDate(value?: string) {
-  if (!value) return "Date not available";
-  return value.slice(0, 10);
+function getItineraries(data: any): Itinerary[] {
+  if (Array.isArray(data)) {
+    return data;
+  }
+
+  if (Array.isArray(data?.data)) {
+    return data.data;
+  }
+
+  if (Array.isArray(data?.itineraries)) {
+    return data.itineraries;
+  }
+
+  if (Array.isArray(data?.results)) {
+    return data.results;
+  }
+
+  return [];
 }
 
-function formatCategory(value: string) {
-  return value.replace(/_/g, " ");
+function formatDate(date?: string) {
+  if (!date) return "Date not available";
+
+  const parsedDate = new Date(date);
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    return "Date not available";
+  }
+
+  return parsedDate.toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
 }
 
-export default function PublicItineraryPage() {
-  const params = useParams();
-  const id = params.id as string;
-
-  const [itinerary, setItinerary] = useState<Itinerary | null>(null);
+export default function ExplorePage() {
+  const [itineraries, setItineraries] = useState<Itinerary[]>([]);
+  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [cloningId, setCloningId] = useState("");
+
+  const loadItineraries = useCallback(async (searchTerm = "") => {
+    try {
+      setLoading(true);
+      setError("");
+      setNotice("");
+
+      const query = searchTerm.trim()
+        ? `?search=${encodeURIComponent(searchTerm.trim())}`
+        : "";
+
+      const response = await fetch(
+        `${API_URL}/api/itineraries/public${query}`,
+        {
+          method: "GET",
+          credentials: "include",
+          headers: {
+            Accept: "application/json",
+          },
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error("Unable to load public itineraries.");
+      }
+
+      const data = await response.json();
+      setItineraries(getItineraries(data));
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong while loading itineraries."
+      );
+      setItineraries([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    async function loadItinerary() {
-      try {
-        setError("");
+    loadItineraries();
+  }, [loadItineraries]);
 
-        const response = await fetch(
-          `${API_URL}/api/itineraries/${id}`,
-          {
-            credentials: "include",
-            cache: "no-store",
-          }
-        );
+  const handleSearch = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    loadItineraries(search);
+  };
 
-        if (!response.ok) {
-          throw new Error(
-            response.status === 403 || response.status === 404
-              ? "This itinerary is not publicly available."
-              : "Unable to load this itinerary."
-          );
+  const handleClearSearch = () => {
+    setSearch("");
+    loadItineraries("");
+  };
+
+  const handleClone = async (itineraryId: string) => {
+    try {
+      setCloningId(itineraryId);
+      setError("");
+      setNotice("");
+
+      const response = await fetch(
+        `${API_URL}/api/itineraries/${itineraryId}/clone`,
+        {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            Accept: "application/json",
+          },
         }
+      );
 
-        const data = await response.json();
-
-        if (!data.isPublic) {
-          throw new Error("This itinerary is not publicly available.");
-        }
-
-        setItinerary({
-          ...data,
-          days: data.days || [],
-          transportCosts: data.transportCosts || [],
-        });
-      } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Something went wrong."
-        );
-      } finally {
-        setLoading(false);
+      if (response.status === 401 || response.status === 403) {
+        throw new Error("Please sign in to clone an itinerary.");
       }
+
+      if (!response.ok) {
+        throw new Error("Unable to clone this itinerary.");
+      }
+
+      setNotice(
+        "Itinerary cloned successfully. You can find your copy in My Itineraries."
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong while cloning the itinerary."
+      );
+    } finally {
+      setCloningId("");
     }
-
-    if (id) {
-      loadItinerary();
-    }
-  }, [id]);
-
-  if (loading) {
-    return (
-      <main style={{ padding: 40 }}>
-        Loading public itinerary...
-      </main>
-    );
-  }
-
-  if (error || !itinerary) {
-    return (
-      <main style={containerStyle}>
-        <Link href="/explore">← Back to Explore</Link>
-        <p style={{ color: "red", marginTop: 24 }}>
-          {error || "Itinerary not found."}
-        </p>
-      </main>
-    );
-  }
+  };
 
   return (
-    <main style={containerStyle}>
-      <Link href="/explore">← Back to Explore</Link>
-
-      <header style={sectionStyle}>
-        <p style={{ color: "#64748b" }}>Public itinerary</p>
-
-        <h1 style={{ fontSize: 32, margin: "12px 0" }}>
-          {itinerary.title}
+    <main
+      style={{
+        maxWidth: 1200,
+        margin: "0 auto",
+        padding: "40px 24px",
+        minHeight: "100vh",
+      }}
+    >
+      <section style={{ marginBottom: 32 }}>
+        <h1
+          style={{
+            fontSize: 36,
+            fontWeight: 800,
+            marginBottom: 10,
+            color: "#172554",
+          }}
+        >
+          Explore Public Itineraries
         </h1>
 
-        {itinerary.country && (
-          <p>
-            <strong>Country:</strong> {itinerary.country}
-          </p>
-        )}
-
-        {itinerary.description && (
-          <p style={{ marginTop: 12 }}>
-            {itinerary.description}
-          </p>
-        )}
-
-        <p style={{ marginTop: 12 }}>
-          <strong>Start date:</strong>{" "}
-          {formatDate(itinerary.startDate)}
+        <p style={{ color: "#64748b", fontSize: 16 }}>
+          Discover travel plans shared by other travelers.
+          Find inspiration and create your own private copy.
         </p>
-
-        <p>
-          <strong>Display currency:</strong>{" "}
-          {itinerary.displayCurrency || "USD"}
-        </p>
-
-        {itinerary.clonedFrom && (
-          <p style={{ color: "#64748b", marginTop: 12 }}>
-            This itinerary was cloned from another public itinerary.
-          </p>
-        )}
-      </header>
-
-      <section style={sectionStyle}>
-        <h2 style={headingStyle}>Itinerary Days</h2>
-
-        {itinerary.days.length === 0 ? (
-          <p>No days have been added to this itinerary.</p>
-        ) : (
-          itinerary.days.map((day) => (
-            <article key={day._id} style={dayStyle}>
-              <h3 style={{ fontSize: 20 }}>
-                Day {day.dayNumber} – {day.city}
-              </h3>
-
-              <p style={{ color: "#64748b", marginTop: 6 }}>
-                {formatDate(day.date)}
-              </p>
-
-              {day.notes && (
-                <p style={{ marginTop: 12 }}>{day.notes}</p>
-              )}
-
-              <div style={{ marginTop: 20 }}>
-                <h4 style={subheadingStyle}>Activities</h4>
-
-                {!day.activities?.length ? (
-                  <p>No activities added.</p>
-                ) : (
-                  day.activities.map((activity) => (
-                    <div key={activity._id} style={itemStyle}>
-                      <h5 style={{ fontSize: 17 }}>
-                        {activity.name}
-                      </h5>
-
-                      {activity.description && (
-                        <p>{activity.description}</p>
-                      )}
-
-                      {activity.time && (
-                        <p>
-                          <strong>Time:</strong> {activity.time}
-                        </p>
-                      )}
-
-                      {activity.cost !== undefined && (
-                        <p>
-                          <strong>Cost:</strong> {activity.cost}{" "}
-                          {itinerary.displayCurrency || ""}
-                        </p>
-                      )}
-
-                      {activity.images?.length ? (
-                        <div style={imageGridStyle}>
-                          {activity.images.map((image, index) => (
-                            <img
-                              key={`${activity._id}-${index}`}
-                              src={image}
-                              alt={`${activity.name} ${index + 1}`}
-                              style={imageStyle}
-                            />
-                          ))}
-                        </div>
-                      ) : null}
-                    </div>
-                  ))
-                )}
-              </div>
-
-              <div style={{ marginTop: 20 }}>
-                <h4 style={subheadingStyle}>Budget Entries</h4>
-
-                {!day.budgets?.length ? (
-                  <p>No budget entries added.</p>
-                ) : (
-                  day.budgets.map((budget) => (
-                    <p key={budget._id} style={{ marginTop: 8 }}>
-                      <strong>
-                        {formatCategory(budget.category)}:
-                      </strong>{" "}
-                      {Number(budget.amount).toFixed(2)}{" "}
-                      {budget.currency}
-                    </p>
-                  ))
-                )}
-              </div>
-            </article>
-          ))
-        )}
       </section>
 
-      <section style={sectionStyle}>
-        <h2 style={headingStyle}>Intercity Transportation</h2>
+      <form
+        onSubmit={handleSearch}
+        style={{
+          display: "flex",
+          gap: 12,
+          marginBottom: 28,
+          flexWrap: "wrap",
+        }}
+      >
+        <input
+          type="text"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search by itinerary title, country, or city..."
+          style={{
+            flex: 1,
+            minWidth: 220,
+            padding: "14px 16px",
+            border: "1px solid #cbd5e1",
+            borderRadius: 8,
+            fontSize: 15,
+          }}
+        />
 
-        {!itinerary.transportCosts?.length ? (
-          <p>No intercity transportation costs added.</p>
-        ) : (
-          itinerary.transportCosts.map((item) => (
-            <div key={item._id} style={itemStyle}>
-              <h3>
-                {item.fromCity} → {item.toCity}
-              </h3>
-              <p>Day {item.dayNumber}</p>
-              <p>
-                Cost: {Number(item.amount).toFixed(2)}{" "}
-                {item.currency}
-              </p>
-            </div>
-          ))
-        )}
-      </section>
+        <button
+          type="submit"
+          disabled={loading}
+          style={{
+            padding: "14px 24px",
+            backgroundColor: "#2563eb",
+            color: "white",
+            border: "none",
+            borderRadius: 8,
+            fontWeight: 600,
+            cursor: "pointer",
+          }}
+        >
+          Search
+        </button>
+
+        <button
+          type="button"
+          onClick={handleClearSearch}
+          style={{
+            padding: "14px 20px",
+            backgroundColor: "#e2e8f0",
+            color: "#334155",
+            border: "none",
+            borderRadius: 8,
+            fontWeight: 600,
+            cursor: "pointer",
+          }}
+        >
+          Clear
+        </button>
+      </form>
+
+      {notice && (
+        <div
+          style={{
+            padding: 14,
+            marginBottom: 20,
+            backgroundColor: "#dcfce7",
+            color: "#166534",
+            borderRadius: 8,
+          }}
+        >
+          {notice}
+        </div>
+      )}
+
+      {error && (
+        <div
+          style={{
+            padding: 14,
+            marginBottom: 20,
+            backgroundColor: "#fee2e2",
+            color: "#991b1b",
+            borderRadius: 8,
+          }}
+        >
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <p style={{ color: "#64748b" }}>Loading itineraries...</p>
+      ) : itineraries.length === 0 ? (
+        <div
+          style={{
+            padding: 40,
+            textAlign: "center",
+            backgroundColor: "#f8fafc",
+            borderRadius: 12,
+            color: "#64748b",
+          }}
+        >
+          <h2 style={{ fontSize: 22, marginBottom: 8 }}>
+            No public itineraries found
+          </h2>
+          <p>Try another search term.</p>
+        </div>
+      ) : (
+        <section
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))",
+            gap: 24,
+          }}
+        >
+          {itineraries.map((itinerary) => {
+            const cities = Array.from(
+              new Set(
+                (itinerary.days || [])
+                  .map((day) => day.city)
+                  .filter(Boolean)
+              )
+            );
+
+            return (
+              <article
+                key={itinerary._id}
+                style={{
+                  backgroundColor: "white",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: 12,
+                  padding: 22,
+                  boxShadow: "0 2px 8px rgba(0,0,0,0.05)",
+                  display: "flex",
+                  flexDirection: "column",
+                }}
+              >
+                <span
+                  style={{
+                    color: "#2563eb",
+                    fontSize: 12,
+                    fontWeight: 700,
+                    marginBottom: 10,
+                    textTransform: "uppercase",
+                  }}
+                >
+                  Public Itinerary
+                </span>
+
+                <h2
+                  style={{
+                    fontSize: 21,
+                    fontWeight: 700,
+                    color: "#172554",
+                    marginBottom: 10,
+                  }}
+                >
+                  {itinerary.title}
+                </h2>
+
+                <p style={{ color: "#64748b", marginBottom: 8 }}>
+                  <strong>Country:</strong>{" "}
+                  {itinerary.country || "Not specified"}
+                </p>
+
+                <p style={{ color: "#64748b", marginBottom: 8 }}>
+                  <strong>Start Date:</strong>{" "}
+                  {formatDate(itinerary.startDate)}
+                </p>
+
+                <p style={{ color: "#64748b", marginBottom: 8 }}>
+                  <strong>Duration:</strong>{" "}
+                  {itinerary.days?.length || 0} days
+                </p>
+
+                <p style={{ color: "#64748b", marginBottom: 12 }}>
+                  <strong>Cities:</strong>{" "}
+                  {cities.length > 0 ? cities.join(", ") : "Not specified"}
+                </p>
+
+                {itinerary.description && (
+                  <p
+                    style={{
+                      color: "#475569",
+                      marginBottom: 18,
+                      lineHeight: 1.6,
+                    }}
+                  >
+                    {itinerary.description}
+                  </p>
+                )}
+
+                <div
+                  style={{
+                    display: "flex",
+                    gap: 10,
+                    marginTop: "auto",
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <Link
+                    href={`/explore/${itinerary._id}`}
+                    style={{
+                      flex: 1,
+                      textAlign: "center",
+                      padding: "11px 12px",
+                      backgroundColor: "#2563eb",
+                      color: "white",
+                      borderRadius: 8,
+                      textDecoration: "none",
+                      fontWeight: 600,
+                    }}
+                  >
+                    View Itinerary
+                  </Link>
+
+                  <button
+                    type="button"
+                    onClick={() => handleClone(itinerary._id)}
+                    disabled={cloningId === itinerary._id}
+                    style={{
+                      flex: 1,
+                      padding: "11px 12px",
+                      backgroundColor:
+                        cloningId === itinerary._id ? "#94a3b8" : "#0f766e",
+                      color: "white",
+                      border: "none",
+                      borderRadius: 8,
+                      fontWeight: 600,
+                      cursor:
+                        cloningId === itinerary._id
+                          ? "not-allowed"
+                          : "pointer",
+                    }}
+                  >
+                    {cloningId === itinerary._id
+                      ? "Cloning..."
+                      : "Clone Itinerary"}
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </section>
+      )}
     </main>
   );
 }
-
-const containerStyle = {
-  maxWidth: 1000,
-  margin: "0 auto",
-  padding: 32,
-  color: "#111827",
-};
-
-const sectionStyle = {
-  padding: 24,
-  marginTop: 24,
-  border: "1px solid #e2e8f0",
-  borderRadius: 12,
-  background: "#ffffff",
-};
-
-const dayStyle = {
-  padding: 20,
-  marginTop: 18,
-  border: "1px solid #e2e8f0",
-  borderRadius: 10,
-  background: "#f8fafc",
-};
-
-const itemStyle = {
-  padding: 14,
-  marginTop: 12,
-  border: "1px solid #e2e8f0",
-  borderRadius: 8,
-  background: "#ffffff",
-};
-
-const headingStyle = {
-  fontSize: 24,
-  marginBottom: 16,
-};
-
-const subheadingStyle = {
-  fontSize: 18,
-  marginBottom: 10,
-};
-
-const imageGridStyle = {
-  display: "flex",
-  flexWrap: "wrap" as const,
-  gap: 12,
-  marginTop: 12,
-};
-
-const imageStyle = {
-  width: 180,
-  height: 130,
-  objectFit: "cover" as const,
-  borderRadius: 8,
-};
