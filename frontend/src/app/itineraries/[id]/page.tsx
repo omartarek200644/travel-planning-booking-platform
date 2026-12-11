@@ -21,6 +21,14 @@ type CityGroup = {
   startDay: number;
   endDay: number;
 };
+type BudgetSummary = {
+  displayCurrency: string;
+  dailyTotals: {
+    dayNumber: number;
+    total: number;
+    currency: string;
+  }[];
+};
 
 type Itinerary = {
   _id: string;
@@ -39,6 +47,8 @@ export default function ItineraryDetailsPage() {
   const id = params.id as string;
 
   const [itinerary, setItinerary] = useState<Itinerary | null>(null);
+ const [budgetSummary, setBudgetSummary] =
+  useState<BudgetSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -57,6 +67,21 @@ export default function ItineraryDetailsPage() {
 
       const data = await response.json();
       setItinerary(data);
+   try {
+  const budgetResponse = await fetch(
+    `${API_URL}/api/itineraries/${id}/budget-summary`,
+    { credentials: "include" }
+  );
+
+  if (budgetResponse.ok) {
+    setBudgetSummary(await budgetResponse.json());
+  } else {
+    setBudgetSummary(null);
+  }
+} catch {
+  setBudgetSummary(null);
+}
+    
     } catch (err) {
       setError(
         err instanceof Error
