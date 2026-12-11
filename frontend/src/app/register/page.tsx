@@ -1,140 +1,244 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
-import Link from 'next/link';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { apiFetch } from '@/lib/api';
+import Link from 'next/link';
 import { useAuth } from '@/lib/auth-context';
+import { RouteGuard } from '@/lib/route-guards';
+import styles from '../login/auth-form.module.css';
 
-type FormState = {
-  firstName: string;
-  lastName: string;
-  email: string;
-  password: string;
-  termsAccepted: boolean;
-};
-
-const emptyForm: FormState = {
-  firstName: '',
-  lastName: '',
-  email: '',
-  password: '',
-  termsAccepted: false,
-};
-
-export default function RegisterPage() {
+function RegisterPageContent() {
   const router = useRouter();
-  const { refresh } = useAuth();
-  const [form, setForm] = useState<FormState>(emptyForm);
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const { login, loading: authLoading, error: authError } = useAuth();
 
-  function update<K extends keyof FormState>(key: K, value: FormState[K]) {
-    setForm((prev) => ({ ...prev, [key]: value }));
-  }
+  const [formData, setFormData] = useState({
+    firstName: '',
+    lastName: '',
+    email: '',
+    password: '',
+    confirmPassword: '',
+  });
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [error, setError] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+  const [loading, setLoading] = useState(false);
 
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }));
+    if (error) setError('');
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
+    setError('');
+    setSubmitted(true);
 
-    if (!form.termsAccepted) {
+    const { firstName, lastName, email, password, confirmPassword } = formData;
+
+    if (!firstName || !lastName || !email || !password || !confirmPassword) {
+      setError('Please fill in all fields');
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setError('Please enter a valid email address');
+      return;
+    }
+
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters');
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setError('Passwords do not match');
+      return;
+    }
+
+    if (!termsAccepted) {
       setError('You must accept the terms and privacy policy.');
       return;
     }
 
-    setSubmitting(true);
+    setLoading(true);
+
     try {
-      await apiFetch('/auth/register', {
+      const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api';
+      const response = await fetch(`${API_URL}/auth/register`, {
         method: 'POST',
-        body: JSON.stringify(form),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          firstName,
+          lastName,
+          email,
+          password,
+          termsAccepted,
+        }),
+        credentials: 'include',
       });
-      await refresh();
+
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({ message: 'Registration failed' }));
+        throw new Error(err.message || 'Registration failed');
+      }
+
+      await login(email, password);
       router.push('/');
+      router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Registration failed');
     } finally {
-      setSubmitting(false);
+      setLoading(false);
     }
-  }
+  };
 
   return (
-    <main className="mx-auto w-full max-w-md space-y-6 px-6 py-12">
-      <div className="space-y-1">
-        <h1 className="text-3xl font-bold">Create account</h1>
-        <p className="text-sm text-gray-400">
-          Register to book flights and manage your bookings.
+    <div className={styles.container}>
+      <div className={styles.card}>
+        <h1 className={styles.title}>Create Account</h1>
+        <p className={styles.subtitle}>Join Travel Planning Platform</p>
+
+        {(authError || error) && (
+          <div className={styles.error} role="alert">
+            {authError || error}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className={styles.form} noValidate>
+          <div className={styles.row}>
+            <div className={styles.field}>
+              <label htmlFor="firstName" className={styles.label}>
+                First Name
+              </label>
+              <input
+                type="text"
+                id="firstName"
+                name="firstName"
+                autoComplete="given-name"
+                value={formData.firstName}
+                onChange={handleChange}
+                className={styles.input}
+                placeholder="John"
+                required
+                disabled={loading || authLoading}
+              />
+            </div>
+            <div className={styles.field}>
+              <label htmlFor="lastName" className={styles.label}>
+                Last Name
+              </label>
+              <input
+                type="text"
+                id="lastName"
+                name="lastName"
+                autoComplete="family-name"
+                value={formData.lastName}
+                onChange={handleChange}
+                className={styles.input}
+                placeholder="Doe"
+                required
+                disabled={loading || authLoading}
+              />
+            </div>
+          </div>
+
+          <div className={styles.field}>
+            <label htmlFor="email" className={styles.label}>
+              Email Address
+            </label>
+            <input
+              type="email"
+              id="email"
+              name="email"
+              autoComplete="email"
+              value={formData.email}
+              onChange={handleChange}
+              className={styles.input}
+              placeholder="you@example.com"
+              required
+              disabled={loading || authLoading}
+              aria-describedby="email-hint"
+            />
+            <span id="email-hint" className={styles.hint}>
+              We'll never share your email
+            </span>
+          </div>
+
+          <div className={styles.field}>
+            <label htmlFor="password" className={styles.label}>
+              Password
+            </label>
+            <input
+              type="password"
+              id="password"
+              name="password"
+              autoComplete="new-password"
+              value={formData.password}
+              onChange={handleChange}
+              className={styles.input}
+              placeholder="••••••••"
+              required
+              disabled={loading || authLoading}
+              minLength={8}
+            />
+            <span className={styles.hint}>At least 8 characters</span>
+          </div>
+
+          <div className={styles.field}>
+            <label htmlFor="confirmPassword" className={styles.label}>
+              Confirm Password
+            </label>
+            <input
+              type="password"
+              id="confirmPassword"
+              name="confirmPassword"
+              autoComplete="new-password"
+              value={formData.confirmPassword}
+              onChange={handleChange}
+              className={styles.input}
+              placeholder="••••••••"
+              required
+              disabled={loading || authLoading}
+            />
+          </div>
+
+          <label className={styles.label}>
+            <input
+              type="checkbox"
+              checked={termsAccepted}
+              onChange={(e) => {
+                setTermsAccepted(e.target.checked);
+                if (error) setError('');
+              }}
+              disabled={loading || authLoading}
+            />{' '}
+            I accept the terms and privacy policy.
+          </label>
+
+          <button
+            type="submit"
+            className={styles.submitBtn}
+            disabled={loading || authLoading}
+          >
+            {loading ? 'Creating account...' : 'Create Account'}
+          </button>
+        </form>
+
+        <p className={styles.footer}>
+          Already have an account?{' '}
+          <Link href="/login" className={styles.link}>
+            Sign in
+          </Link>
         </p>
       </div>
+    </div>
+  );
+}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="grid grid-cols-2 gap-3">
-          <input
-            placeholder="First name"
-            value={form.firstName}
-            onChange={(e) => update('firstName', e.target.value)}
-            required
-            className="rounded border bg-transparent px-3 py-2"
-          />
-          <input
-            placeholder="Last name"
-            value={form.lastName}
-            onChange={(e) => update('lastName', e.target.value)}
-            required
-            className="rounded border bg-transparent px-3 py-2"
-          />
-        </div>
-
-        <input
-          type="email"
-          placeholder="Email"
-          value={form.email}
-          onChange={(e) => update('email', e.target.value)}
-          required
-          className="w-full rounded border bg-transparent px-3 py-2"
-        />
-
-        <div className="space-y-1">
-          <input
-            type="password"
-            placeholder="Password"
-            value={form.password}
-            onChange={(e) => update('password', e.target.value)}
-            required
-            minLength={8}
-            className="w-full rounded border bg-transparent px-3 py-2"
-          />
-          <p className="text-xs text-gray-400">
-            At least 8 characters, with one letter and one number.
-          </p>
-        </div>
-
-        <label className="flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={form.termsAccepted}
-            onChange={(e) => update('termsAccepted', e.target.checked)}
-            className="mt-1"
-          />
-          <span>I accept the terms and privacy policy.</span>
-        </label>
-
-        {error && <p className="text-sm text-red-500">{error}</p>}
-
-        <button
-          type="submit"
-          disabled={submitting}
-          className="w-full rounded-full bg-white py-3 font-medium text-black transition hover:bg-gray-200 disabled:opacity-50"
-        >
-          {submitting ? 'Creating account...' : 'Create account'}
-        </button>
-      </form>
-
-      <p className="text-center text-sm text-gray-400">
-        Already have an account?{' '}
-        <Link href="/login" className="underline text-white">
-          Log in
-        </Link>
-      </p>
-    </main>
+export default function RegisterPage() {
+  return (
+    <RouteGuard requireGuest>
+      <RegisterPageContent />
+    </RouteGuard>
   );
 }

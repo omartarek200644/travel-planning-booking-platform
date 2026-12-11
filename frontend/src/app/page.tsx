@@ -23,7 +23,7 @@ export default function HomePage() {
   const firstName = user?.firstName ?? user?.fullName ?? 'traveller';
 
   return (
-    <main className="space-y-16 pb-16">
+    <div className="space-y-16 pb-16">
       <section className="border-b">
         <div className="mx-auto max-w-5xl space-y-6 px-6 py-20 text-center">
           <p className="text-xs uppercase tracking-[0.3em] text-gray-400">
@@ -95,6 +95,6 @@ export default function HomePage() {
           </Link>
         </div>
       </section>
-    </main>
+    </div>
   );
 }
