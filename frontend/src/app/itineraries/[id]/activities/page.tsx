@@ -38,38 +38,46 @@ export default function ActivityManagementPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  const loadDays = useCallback(async () => {
-    try {
-      const response = await fetch(
-        `${API_URL}/api/itineraries/${id}`,
-        { credentials: "include" }
-      );
+  
+const loadDays = useCallback(async () => {
+  try {
+    setError("");
 
-      if (!response.ok) {
-        throw new Error("Unable to load itinerary.");
-      }
+    const response = await fetch(
+      `${API_URL}/api/itineraries/${id}`,
+      { credentials: "include" }
+    );
 
-      const data = await response.json();
-      const itineraryDays = (data.days || []).map(
-        (day: ItineraryDay) => ({
-          ...day,
-          activities: day.activities || [],
-        })
-      );
-
-      setDays(itineraryDays);
-
-      if (!selectedDay && itineraryDays.length > 0) {
-        setSelectedDay(itineraryDays[0]._id);
-      }
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Something went wrong."
-      );
-    } finally {
-      setLoading(false);
+    if (!response.ok) {
+      throw new Error("Unable to load itinerary.");
     }
-  }, [id, selectedDay]);
+
+    const data = await response.json();
+
+    const itineraryDays = (data.days || []).map(
+      (day: ItineraryDay) => ({
+        ...day,
+        activities: day.activities || [],
+      })
+    );
+
+    setDays(itineraryDays);
+
+    setSelectedDay((current) => {
+      if (itineraryDays.some((day: ItineraryDay) => day._id === current)) {
+        return current;
+      }
+
+      return itineraryDays[0]?._id || "";
+    });
+  } catch (err) {
+    setError(
+      err instanceof Error ? err.message : "Something went wrong."
+    );
+  } finally {
+    setLoading(false);
+  }
+}, [id]);
 
   useEffect(() => {
     if (id) loadDays();
@@ -360,7 +368,7 @@ export default function ActivityManagementPage() {
                       <input
                         type="file"
                         accept="image/jpeg,image/png"
-                        disabled={saving || (activity.images?.length || 0) >= 5}
+                        disabled={saving}
                         onChange={(event) => {
                           const file = event.target.files?.[0];
                           if (file) uploadImage(activity._id, file);
@@ -372,8 +380,8 @@ export default function ActivityManagementPage() {
                   </div>
 
                   <p style={{ fontSize: "12px", color: "#666" }}>
-                    Maximum 5 images per activity. JPG/PNG, up to 5 MB each.
-                  </p>
+  JPG/PNG images only. Maximum file size: 5 MB per image.
+</p>
                 </article>
               ))
             )}
