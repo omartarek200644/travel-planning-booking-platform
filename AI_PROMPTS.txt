@@ -30,3 +30,24 @@ Tool: Claude (chat). Each entry: what was asked, what was reviewed or fixed.
    Req: FLT-11
    Asked for a Select button on each cabin that opens the booking page with
    the flight and cabin.
+6. Home page redesign
+   Req: GEN-14, GEN-15, GEN-17
+   Asked for a home page with a hero, feature cards, and a call to action,
+   using the site's black and white palette.
+
+7. Register page and navbar link
+   Req: ACC-01, GEN-14
+   Asked for a register form matching the backend's required fields, with a
+   terms checkbox, sign-in after registration, and a Register link in the
+   navbar.
+
+8. Hold countdown on checkout
+   Req: FLT-22, PAY-01
+   Asked for a live countdown to the hold expiry. Found that the booking
+   endpoint rejects pending bookings, so the expiry is now passed to checkout
+   in the URL.
+
+9. Responsive navbar
+   Req: GEN-14, GEN-15
+   Asked for the navbar to wrap on phone widths. Checked the pages at
+   iPhone 12 Pro width.

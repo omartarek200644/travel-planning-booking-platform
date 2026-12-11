@@ -17,7 +17,7 @@ export default function Navbar() {
   const displayName = user?.fullName || user?.firstName || user?.email;
 
   return (
-    <nav className="border-b px-6 py-3 flex items-center gap-6">
+    <nav className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b px-4 py-3 sm:px-6">
       <Link href="/" className="font-bold">GIU Travel</Link>
       <Link href="/search" className="hover:underline">Search flights</Link>
       {user && (
@@ -27,11 +27,11 @@ export default function Navbar() {
         <Link href="/admin" className="hover:underline">Admin</Link>
       )}
 
-      <div className="ml-auto flex items-center gap-4">
+      <div className="ml-auto flex flex-wrap items-center gap-4">
         {loading ? null : user ? (
           <>
             <NotificationsBell />
-            <span className="text-sm">
+            <span className="hidden text-sm sm:inline">
               {displayName}
               {user.role ? ` (${user.role})` : ''}
             </span>
