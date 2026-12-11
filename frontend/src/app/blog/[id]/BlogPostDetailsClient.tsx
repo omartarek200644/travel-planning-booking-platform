@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 
 import {
   type BlogPost,
@@ -18,17 +19,18 @@ import { useAuth } from '../../../lib/auth-context';
 
 interface BlogPostDetailsClientProps {
   initialPost: BlogPost;
-  initialComments: BlogComment[];
 }
 
 export default function BlogPostDetailsClient({
   initialPost,
-  initialComments,
 }: BlogPostDetailsClientProps) {
   const { user } = useAuth();
+  const router = useRouter();
 
   const [post, setPost] = useState<BlogPost>(initialPost);
-  const [comments, setComments] = useState<BlogComment[]>(initialComments);
+  const [comments, setComments] = useState<BlogComment[]>([]);
+  const [commentsLoading, setCommentsLoading] = useState(true);
+  const [commentsError, setCommentsError] = useState('');
 
   const [commentText, setCommentText] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -37,7 +39,7 @@ export default function BlogPostDetailsClient({
   const [actionLoading, setActionLoading] = useState(false);
   const [liked, setLiked] = useState(false);
   const [likesCount, setLikesCount] = useState(
-    initialPost.likes?.length || 0,
+    initialPost.likes?.length || 0
   );
 
   const API_URL =
@@ -54,7 +56,7 @@ export default function BlogPostDetailsClient({
   }
 
   function getAuthorName(
-    author: BlogPost['author'] | BlogComment['author'],
+    author: BlogPost['author'] | BlogComment['author']
   ) {
     if (typeof author === 'string') {
       return 'Community Member';
@@ -67,7 +69,7 @@ export default function BlogPostDetailsClient({
   }
 
   function getAuthorId(
-    author: BlogPost['author'] | BlogComment['author'],
+    author: BlogPost['author'] | BlogComment['author']
   ) {
     if (typeof author === 'string') {
       return author;
@@ -76,26 +78,64 @@ export default function BlogPostDetailsClient({
     return author._id || author.id || '';
   }
 
+  // Load comments on the client instead of including them in the ISR page.
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadComments() {
+      setCommentsLoading(true);
+      setCommentsError('');
+
+      try {
+        const updatedComments = await getBlogComments(initialPost._id);
+
+        if (!cancelled) {
+          setComments(updatedComments);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setCommentsError(
+            err instanceof Error
+              ? err.message
+              : 'Unable to load comments.'
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setCommentsLoading(false);
+        }
+      }
+    }
+
+    loadComments();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [initialPost._id]);
+
+  // Keep the user's like status synchronized with the post.
   useEffect(() => {
     const currentUserId = user?.id || '';
 
     setLiked(
       currentUserId
         ? (post.likes || []).some(
-            (id) => id.toString() === currentUserId,
+            (id) => id.toString() === currentUserId
           )
-        : false,
+        : false
     );
   }, [user, post.likes]);
 
   async function refreshComments() {
     const updatedComments = await getBlogComments(post._id);
     setComments(updatedComments);
+    setCommentsError('');
   }
 
   async function handleLike() {
     if (!user) {
-      window.location.href = '/login';
+      router.push('/login');
       return;
     }
 
@@ -112,12 +152,12 @@ export default function BlogPostDetailsClient({
         likes: result.liked
           ? [...(current.likes || []), user.id]
           : (current.likes || []).filter(
-              (id) => id.toString() !== user.id,
+              (id) => id.toString() !== user.id
             ),
       }));
     } catch (err) {
       alert(
-        err instanceof Error ? err.message : 'Unable to update like.',
+        err instanceof Error ? err.message : 'Unable to update like.'
       );
     } finally {
       setActionLoading(false);
@@ -125,12 +165,12 @@ export default function BlogPostDetailsClient({
   }
 
   async function handleAddComment(
-    event: React.FormEvent<HTMLFormElement>,
+    event: React.FormEvent<HTMLFormElement>
   ) {
     event.preventDefault();
 
     if (!user) {
-      window.location.href = '/login';
+      router.push('/login');
       return;
     }
 
@@ -147,7 +187,7 @@ export default function BlogPostDetailsClient({
       await refreshComments();
     } catch (err) {
       alert(
-        err instanceof Error ? err.message : 'Unable to add comment.',
+        err instanceof Error ? err.message : 'Unable to add comment.'
       );
     } finally {
       setActionLoading(false);
@@ -170,7 +210,7 @@ export default function BlogPostDetailsClient({
       setEditingText('');
     } catch (err) {
       alert(
-        err instanceof Error ? err.message : 'Unable to update comment.',
+        err instanceof Error ? err.message : 'Unable to update comment.'
       );
     } finally {
       setActionLoading(false);
@@ -188,11 +228,11 @@ export default function BlogPostDetailsClient({
       await deleteBlogComment(commentId);
 
       setComments((current) =>
-        current.filter((comment) => comment._id !== commentId),
+        current.filter((comment) => comment._id !== commentId)
       );
     } catch (err) {
       alert(
-        err instanceof Error ? err.message : 'Unable to delete comment.',
+        err instanceof Error ? err.message : 'Unable to delete comment.'
       );
     } finally {
       setActionLoading(false);
@@ -299,6 +339,7 @@ export default function BlogPostDetailsClient({
           }}
         >
           <button
+            type="button"
             onClick={handleLike}
             disabled={actionLoading}
             style={{
@@ -314,7 +355,7 @@ export default function BlogPostDetailsClient({
           </button>
 
           <span style={{ color: '#6b7280' }}>
-            {comments.length} Comments
+            {commentsLoading ? 'Loading comments...' : `${comments.length} Comments`}
           </span>
 
           {isAuthor && (
@@ -386,7 +427,7 @@ export default function BlogPostDetailsClient({
                 padding: '11px 22px',
                 border: 'none',
                 borderRadius: '8px',
-                cursor: 'pointer',
+                cursor: actionLoading ? 'not-allowed' : 'pointer',
               }}
             >
               Add Comment
@@ -394,7 +435,40 @@ export default function BlogPostDetailsClient({
           </div>
         </form>
 
-        {comments.length === 0 && (
+        {commentsError && (
+          <div
+            role="alert"
+            style={{
+              background: '#fef2f2',
+              color: '#b91c1c',
+              padding: '14px',
+              borderRadius: '8px',
+              marginBottom: '20px',
+            }}
+          >
+            {commentsError}
+            <button
+              type="button"
+              onClick={refreshComments}
+              style={{
+                display: 'block',
+                marginTop: '10px',
+                color: '#2563eb',
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        )}
+
+        {commentsLoading && (
+          <p style={{ color: '#6b7280' }}>Loading comments...</p>
+        )}
+
+        {!commentsLoading && !commentsError && comments.length === 0 && (
           <p style={{ color: '#6b7280', padding: '20px 0' }}>
             No comments yet. Be the first to comment!
           </p>
@@ -454,6 +528,7 @@ export default function BlogPostDetailsClient({
                       }}
                     >
                       <button
+                        type="button"
                         onClick={() => handleUpdateComment(comment._id)}
                         disabled={actionLoading}
                         style={{
@@ -467,6 +542,7 @@ export default function BlogPostDetailsClient({
                       </button>
 
                       <button
+                        type="button"
                         onClick={() => {
                           setEditingId(null);
                           setEditingText('');
@@ -503,6 +579,7 @@ export default function BlogPostDetailsClient({
                     }}
                   >
                     <button
+                      type="button"
                       onClick={() => {
                         setEditingId(comment._id);
                         setEditingText(comment.content);
@@ -518,6 +595,7 @@ export default function BlogPostDetailsClient({
                     </button>
 
                     <button
+                      type="button"
                       onClick={() => handleDeleteComment(comment._id)}
                       disabled={actionLoading}
                       style={{
