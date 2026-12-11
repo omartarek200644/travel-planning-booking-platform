@@ -3,12 +3,15 @@
 
 import { useCallback, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 
 import {
   type BlogPost,
   searchBlogPosts,
   toggleBlogLike,
 } from '../../lib/blog-api';
+
+import { useAuth } from '../../lib/auth-context';
 
 interface BlogListingClientProps {
   initialPosts: BlogPost[];
@@ -17,21 +20,53 @@ interface BlogListingClientProps {
 export default function BlogListingClient({
   initialPosts,
 }: BlogListingClientProps) {
+  const router = useRouter();
+  const { user } = useAuth();
+
   const [posts, setPosts] = useState<BlogPost[]>(initialPosts);
   const [search, setSearch] = useState('');
+
   const [likeCounts, setLikeCounts] = useState<Record<string, number>>(
     () =>
       Object.fromEntries(
         initialPosts.map((post) => [
           post._id,
           post.likes?.length || 0,
-        ]),
-      ),
+        ])
+      )
   );
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [liking, setLiking] = useState<string | null>(null);
+
+  // Build the backend origin for uploaded images.
+  const API_URL =
+    process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api';
+
+  const API_ORIGIN = API_URL.replace(/\/api\/?$/, '');
+
+  function getImageUrl(url: string) {
+    if (url.startsWith('http://') || url.startsWith('https://')) {
+      return url;
+    }
+
+    return `${API_ORIGIN}${url.startsWith('/') ? '' : '/'}${url}`;
+  }
+
+  // Restore the original server-loaded posts and their like counts.
+  function resetPosts() {
+    setPosts(initialPosts);
+    setLikeCounts(
+      Object.fromEntries(
+        initialPosts.map((post) => [
+          post._id,
+          post.likes?.length || 0,
+        ])
+      )
+    );
+    setError('');
+  }
 
   const loadPosts = useCallback(async (query = '') => {
     setLoading(true);
@@ -47,14 +82,14 @@ export default function BlogListingClient({
           data.map((post) => [
             post._id,
             post.likes?.length || 0,
-          ]),
-        ),
+          ])
+        )
       );
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : 'Failed to load blog posts.',
+          : 'Failed to load blog posts.'
       );
     } finally {
       setLoading(false);
@@ -62,13 +97,12 @@ export default function BlogListingClient({
   }, []);
 
   async function handleSearch(
-    event: React.FormEvent<HTMLFormElement>,
+    event: React.FormEvent<HTMLFormElement>
   ) {
     event.preventDefault();
 
     if (!search.trim()) {
-      setPosts(initialPosts);
-      setError('');
+      resetPosts();
       return;
     }
 
@@ -81,7 +115,14 @@ export default function BlogListingClient({
   }
 
   async function handleLike(postId: string) {
+    // The backend requires an authenticated user.
+    if (!user) {
+      router.push('/login');
+      return;
+    }
+
     setLiking(postId);
+    setError('');
 
     try {
       const result = await toggleBlogLike(postId);
@@ -94,7 +135,7 @@ export default function BlogListingClient({
       setError(
         err instanceof Error
           ? err.message
-          : 'Could not update like.',
+          : 'Could not update like.'
       );
     } finally {
       setLiking(null);
@@ -204,7 +245,7 @@ export default function BlogListingClient({
             padding: '12px 22px',
             border: 'none',
             borderRadius: '8px',
-            cursor: 'pointer',
+            cursor: loading ? 'not-allowed' : 'pointer',
           }}
         >
           {loading ? 'Searching...' : 'Search'}
@@ -215,15 +256,14 @@ export default function BlogListingClient({
           disabled={loading}
           onClick={() => {
             setSearch('');
-            setPosts(initialPosts);
-            setError('');
+            resetPosts();
           }}
           style={{
             padding: '12px 18px',
             border: '1px solid #d1d5db',
             borderRadius: '8px',
             background: '#f3f4f6',
-            cursor: 'pointer',
+            cursor: loading ? 'not-allowed' : 'pointer',
           }}
         >
           Clear
@@ -256,6 +296,7 @@ export default function BlogListingClient({
           <h2 style={{ fontSize: '22px', fontWeight: 'bold' }}>
             No posts found
           </h2>
+
           <p style={{ color: '#6b7280', marginTop: '10px' }}>
             Try another search or share your first travel story.
           </p>
@@ -286,6 +327,7 @@ export default function BlogListingClient({
                     key={tag}
                     type="button"
                     onClick={() => void handleTagClick(tag)}
+                    disabled={loading}
                     style={{
                       background: '#eff6ff',
                       color: '#2563eb',
@@ -308,7 +350,7 @@ export default function BlogListingClient({
 
               {post.images?.[0] && (
                 <img
-                  src={post.images[0]}
+                  src={getImageUrl(post.images[0])}
                   alt={post.title}
                   style={{
                     width: '100%',
@@ -355,7 +397,7 @@ export default function BlogListingClient({
                     background: 'none',
                     border: 'none',
                     color: '#dc2626',
-                    cursor: 'pointer',
+                    cursor: liking === post._id ? 'not-allowed' : 'pointer',
                   }}
                 >
                   ♥ {likeCounts[post._id] ?? 0}
