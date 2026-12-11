@@ -150,6 +150,11 @@ AI assistance: Restored the main Explore page for public itinerary discovery.
 Implementation: Added public itinerary search, itinerary cards, View Itinerary navigation to /explore/[id], and cloning of public itineraries.
 
 Student contribution: Updated the GitHub source file and committed the changes.
+ITN-20 – Public Itinerary Search Filters
+AI assistance: Improved the Explore page public itinerary search.
+Implementation: Added keyword search and client-side filters for minimum duration, maximum duration, country, and city.
+
+Student contribution: Updated the GitHub source file and committed the changes.
 Implementation: Groups consecutive itinerary days by city, loads available airports, allows airport selection, and redirects to the existing flight search page using IATA airport codes.
 
 Student contribution: Reviewed the existing frontend and backend code, created and updated the GitHub files, and committed the changes.
