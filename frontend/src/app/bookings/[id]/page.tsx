@@ -110,8 +110,8 @@ function BookingDetailsContent() {
 
       <section className="space-y-1 rounded-2xl border p-5">
         <h2 className="font-semibold">Payment</h2>
-        <p className="text-sm">Baggage fee: {booking.baggageFee.toFixed(2)} USD</p>
-        <p className="font-semibold">Total: {booking.totalPrice.toFixed(2)} USD</p>
+        <p className="text-sm">Baggage fee: {booking.baggageFee.toFixed(2)} EGP</p>
+        <p className="font-semibold">Total: {booking.totalPrice.toFixed(2)} EGP</p>
         {booking.confirmedAt && (
           <p className="text-sm text-gray-400">
             Confirmed: {new Date(booking.confirmedAt).toLocaleString()}

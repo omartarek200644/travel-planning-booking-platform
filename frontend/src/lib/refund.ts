@@ -8,8 +8,15 @@ export function refundLine(
   amount: number | null | undefined,
   status: string | null | undefined,
 ): string {
-  const value = amount ?? 0;
-  if (value <= 0) return 'No refund';
-  const label = status ? (LABELS[status] ?? status) : 'Status not recorded';
-  return `${value.toFixed(2)} USD · ${label}`;
+  if (!amount || amount <= 0) {
+    return 'No refund';
+  }
+
+  if (!status) {
+    return 'Status not recorded';
+  }
+
+  const label = LABELS[status] ?? status;
+
+  return `${amount.toFixed(2)} EGP · ${label}`;
 }

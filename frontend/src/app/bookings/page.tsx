@@ -88,7 +88,7 @@ function BookingRow({ b, onChanged }: { b: BookingSummary; onChanged: () => void
           )}
         </div>
         <div className="text-right space-y-2">
-          <p>{b.totalPrice.toFixed(2)} USD</p>
+          <p>{b.totalPrice.toFixed(2)} EGP</p>
           {!isPending && (
             <Link href={`/bookings/${b.bookingId}`} className="inline-block underline">
               View details
@@ -116,7 +116,7 @@ function BookingRow({ b, onChanged }: { b: BookingSummary; onChanged: () => void
           {preview.cancellable ? (
             <>
               <p>
-                Refund: {preview.refundAmount.toFixed(2)} USD ({preview.refundPercent}%),
+                Refund: {preview.refundAmount.toFixed(2)} EGP ({preview.refundPercent}%),
                 {' '}{preview.daysRemaining} day(s) before departure.
               </p>
               <div className="flex gap-3">
