@@ -141,8 +141,10 @@ AI assistance: Connected itinerary city groups to the existing hotel search page
 Implementation: Added a link that passes the city and itinerary dates to the hotel search page.
 
 ITN-26 – Flight Search from Itinerary
-AI assistance: Implemented an itinerary flight-search page.
+AI assistance: Implemented an itinerary-based flight search page.
+Implementation: Loads the itinerary and available airports, allows origin airport selection, filters destination airports by the itinerary's first-day city, and uses the itinerary start and final dates as default travel dates.
 
+Student contribution: Reviewed the frontend and backend code, updated the GitHub files, and committed the changes.
 ITN-21 – Public Itinerary Explore Page
 AI assistance: Restored the main Explore page for public itinerary discovery.
 Implementation: Added public itinerary search, itinerary cards, View Itinerary navigation to /explore/[id], and cloning of public itineraries.
