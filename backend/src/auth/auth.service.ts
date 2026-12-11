@@ -38,7 +38,6 @@ export class AuthService {
   async login(loginDto: LoginDto, res: Response, returnTo?: string): Promise<AuthResponseDto> {
     const user = await this.usersService.findByEmail(loginDto.email);
     if (!user) {
-      await this.usersService.incrementFailedLogin(loginDto.email);
       throw new UnauthorizedException('Invalid credentials');
     }
 
