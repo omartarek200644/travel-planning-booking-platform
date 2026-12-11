@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -25,7 +24,7 @@ type TransportCost = {
   toCity: string;
   amount: number;
   currency: string;
-mode: string;
+  mode: string;
 };
 
 type Itinerary = {
@@ -46,8 +45,8 @@ export default function TransportPage() {
   const [amount, setAmount] = useState("");
   const [currency, setCurrency] = useState("USD");
   const [editingId, setEditingId] = useState("");
-const [mode, setMode] = useState("");
-const [rateFetchedAt, setRateFetchedAt] = useState<string | null>(null);
+  const [mode, setMode] = useState("");
+  const [rateFetchedAt, setRateFetchedAt] = useState<string | null>(null);
   const [rates, setRates] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -88,8 +87,8 @@ const [rateFetchedAt, setRateFetchedAt] = useState<string | null>(null);
 
       if (ratesResponse.ok) {
         const ratesData = await ratesResponse.json();
-       setRates(ratesData.rates || ratesData);
-setRateFetchedAt(ratesData.fetchedAt || null);
+        setRates(ratesData.rates || ratesData);
+        setRateFetchedAt(ratesData.fetchedAt || null);
       }
     } catch (err) {
       setError(
@@ -111,7 +110,7 @@ setRateFetchedAt(ratesData.fetchedAt || null);
     setAmount("");
     setCurrency("USD");
     setEditingId("");
-setMode("");
+    setMode("");
   }
 
   async function saveTransport(event: React.FormEvent<HTMLFormElement>) {
@@ -136,7 +135,7 @@ setMode("");
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-         mode: mode.trim(),
+          mode: mode.trim(),
           dayNumber: Number(dayNumber),
           fromCity,
           toCity,
@@ -170,11 +169,12 @@ setMode("");
     setToCity(item.toCity);
     setAmount(String(item.amount));
     setCurrency(item.currency);
+    setMode(item.mode || "");
   }
 
   async function deleteTransport(itemId: string) {
     if (!window.confirm("Delete this transportation cost?")) return;
-setMode(item.mode || "");
+
     setSaving(true);
     setError("");
     setMessage("");
@@ -206,24 +206,24 @@ setMode(item.mode || "");
   }
 
   function convertAmount(item: TransportCost) {
-  const displayCurrency = itinerary?.displayCurrency || "USD";
+    const displayCurrency = itinerary?.displayCurrency || "USD";
 
-  if (item.currency.toUpperCase() === displayCurrency.toUpperCase()) {
-    return item.amount;
+    if (item.currency.toUpperCase() === displayCurrency.toUpperCase()) {
+      return item.amount;
+    }
+
+    const rate = rates[item.currency.toUpperCase()];
+
+    if (
+      typeof rate !== "number" ||
+      !Number.isFinite(rate) ||
+      rate <= 0
+    ) {
+      return null;
+    }
+
+    return Number((item.amount / rate).toFixed(2));
   }
-
-  const rate = rates[item.currency.toUpperCase()];
-
-  if (
-    typeof rate !== "number" ||
-    !Number.isFinite(rate) ||
-    rate <= 0
-  ) {
-    return null;
-  }
-
-  return Number((item.amount / rate).toFixed(2));
-}
 
   if (loading) {
     return <main style={{ padding: "40px" }}>Loading transportation...</main>;
@@ -242,12 +242,14 @@ setMode(item.mode || "");
       <p style={{ color: "#666" }}>
         Manage transportation expenses between itinerary cities.
       </p>
-<p style={{ color: "#666", fontSize: "13px" }}>
-  Exchange rates last updated:{" "}
-  {rateFetchedAt
-    ? new Date(rateFetchedAt).toLocaleString()
-    : "Date unavailable"}
-</p>
+
+      <p style={{ color: "#666", fontSize: "13px" }}>
+        Exchange rates last updated:{" "}
+        {rateFetchedAt
+          ? new Date(rateFetchedAt).toLocaleString()
+          : "Date unavailable"}
+      </p>
+
       {error && <p style={{ color: "red" }}>{error}</p>}
       {message && <p style={{ color: "green" }}>{message}</p>}
 
@@ -262,14 +264,15 @@ setMode(item.mode || "");
 
             <form onSubmit={saveTransport}>
               <label>Transport Mode</label>
-<input
-  type="text"
-  value={mode}
-  onChange={(event) => setMode(event.target.value)}
-  placeholder="Flight, Train, Bus, or Car"
-  required
-  style={inputStyle}
-/>
+              <input
+                type="text"
+                value={mode}
+                onChange={(event) => setMode(event.target.value)}
+                placeholder="Flight, Train, Bus, or Car"
+                required
+                style={inputStyle}
+              />
+
               <label>Itinerary Day</label>
               <select
                 value={dayNumber}
@@ -357,9 +360,9 @@ setMode(item.mode || "");
                     <h3>
                       {item.fromCity} → {item.toCity}
                     </h3>
-<p>
-  <strong>Mode:</strong> {item.mode}
-</p>
+                    <p>
+                      <strong>Mode:</strong> {item.mode}
+                    </p>
                     <p>Day {item.dayNumber}</p>
                     <p>
                       Original cost: {item.amount} {item.currency}
