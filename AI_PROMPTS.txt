@@ -141,6 +141,115 @@ Pending Validation:
 - ESLint compatibility verification.
 Source files and Git branch verified. Preliminary security pattern check passed. TypeScript compilation and production build passed on the temporary integration branch. Full functional integration and ESLint verification remain pending.
 
+ feature/ITN-03-itinerary-list
+
+================================================
+MEMBER 5 – ITINERARY FRONTEND
+
+Student: mark emad william
+AI Tool: ChatGPT
+Date: 2026-12-11
+
+Related Requirements:
+ITN-01, ITN-03, ITN-05, ITN-07, ITN-08,
+ITN-09, ITN-10, ITN-12, ITN-14, ITN-16,
+ITN-18, ITN-20, ITN-21
+
+------------------------------------------------
+Prompt 1:
+Review the Member 5 itinerary frontend pages against
+the project requirements and existing backend APIs.
+Identify missing functionality without replacing
+features that are already implemented.
+
+How the output was used:
+Reviewed itinerary creation, listing, editing,
+details, day management, activities, budgets,
+transport costs, public search and cloning.
+Existing working implementations were retained.
+
+------------------------------------------------
+Prompt 2:
+Review the Activity Management page against the
+backend Activity schema, controller and service.
+Align the frontend fields and implement image deletion.
+
+How the output was used:
+Aligned activity fields with the backend name,
+description, time and cost properties. Added image
+deletion using the backend image filename route.
+
+------------------------------------------------
+Prompt 3:
+Review the itinerary list and implement itinerary
+deletion using the existing backend endpoint.
+
+How the output was used:
+Added a confirmation before deletion, sent the
+backend DELETE request and updated the itinerary
+list after successful deletion.
+
+------------------------------------------------
+Prompt 4:
+Review transport management against the backend
+TransportCost schema and exchange-rate response.
+
+How the output was used:
+Added the required transport mode to the form,
+transport records and request payload. Displayed
+the exchange-rate update date.
+
+------------------------------------------------
+Prompt 5:
+Review budget management and budget summary
+against the backend budget categories and response.
+
+How the output was used:
+Aligned budget category values and display currency.
+Corrected the budget summary API URL.
+
+------------------------------------------------
+Prompt 6:
+Review the itinerary details page and implement
+budget subtotals for consecutive city groups.
+
+How the output was used:
+Reused the backend daily budget summary to calculate
+and display the budget subtotal for each city group.
+
+
+Member 5 – Additional Milestone 2 Work
+
+ITN-25 – Hotel Search from Itinerary
+AI assistance: Connected itinerary city groups to the existing hotel search page.
+Implementation: Added a link that passes the city and itinerary dates to the hotel search page.
+
+ITN-26 – Flight Search from Itinerary
+AI assistance: Implemented an itinerary-based flight search page.
+Implementation: Loads the itinerary and available airports, allows origin airport selection, filters destination airports by the itinerary's first-day city, and uses the itinerary start and final dates as default travel dates.
+
+Student contribution: Reviewed the frontend and backend code, updated the GitHub files, and committed the changes.
+ITN-21 – Public Itinerary Explore Page
+AI assistance: Restored the main Explore page for public itinerary discovery.
+Implementation: Added public itinerary search, itinerary cards, View Itinerary navigation to /explore/[id], and cloning of public itineraries.
+
+Student contribution: Updated the GitHub source file and committed the changes.
+ITN-20 – Public Itinerary Search Filters
+AI assistance: Improved the Explore page public itinerary search.
+Implementation: Added keyword search and client-side filters for minimum duration, maximum duration, country, and city.
+
+Student contribution: Updated the GitHub source file and committed the changes.
+Implementation: Groups consecutive itinerary days by city, loads available airports, allows airport selection, and redirects to the existing flight search page using IATA airport codes.
+
+Student contribution: Reviewed the existing frontend and backend code, created and updated the GitHub files, and committed the changes.
+
+Member 5 – Explore Page Pagination
+
+AI assistance: Added pagination to the public itinerary Explore page.
+Implementation: Displays 10 itineraries per page with Previous and Next buttons. Pagination works with the existing keyword search and duration, country, and city filters. The page resets to page 1 when search criteria change.
+
+Student contribution: Updated the GitHub source file and committed the changes.
+
 feature/FLT-11-flight-search-frontend
 Additional AI Assistance - December 11, 2026
 
@@ -238,3 +347,4 @@ Validation Status:
 The frontend source changes and Git commits were reviewed on GitHub. Notification API routes and response structures were compared with the backend controller and service. Draft and published post functionality was updated based on the existing backend API.
 
 Runtime testing, TypeScript compilation, full backend integration and functional verification remain pending.
+ develop
