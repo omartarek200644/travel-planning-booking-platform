@@ -158,3 +158,10 @@ Student contribution: Updated the GitHub source file and committed the changes.
 Implementation: Groups consecutive itinerary days by city, loads available airports, allows airport selection, and redirects to the existing flight search page using IATA airport codes.
 
 Student contribution: Reviewed the existing frontend and backend code, created and updated the GitHub files, and committed the changes.
+
+Member 5 – Explore Page Pagination
+
+AI assistance: Added pagination to the public itinerary Explore page.
+Implementation: Displays 10 itineraries per page with Previous and Next buttons. Pagination works with the existing keyword search and duration, country, and city filters. The page resets to page 1 when search criteria change.
+
+Student contribution: Updated the GitHub source file and committed the changes.
