@@ -64,6 +64,10 @@ function formatDate(date?: string) {
 export default function ExplorePage() {
   const [itineraries, setItineraries] = useState<Itinerary[]>([]);
   const [search, setSearch] = useState("");
+  const [minDays, setMinDays] = useState("");
+const [maxDays, setMaxDays] = useState("");
+const [countryFilter, setCountryFilter] = useState("");
+const [cityFilter, setCityFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -160,7 +164,29 @@ export default function ExplorePage() {
       setCloningId("");
     }
   };
+const filteredItineraries = itineraries.filter((itinerary) => {
+  const duration = itinerary.days?.length || 0;
 
+  const matchesMin =
+    minDays === "" || duration >= Number(minDays);
+
+  const matchesMax =
+    maxDays === "" || duration <= Number(maxDays);
+
+  const matchesCountry =
+    !countryFilter.trim() ||
+    (itinerary.country || "")
+      .toLowerCase()
+      .includes(countryFilter.trim().toLowerCase());
+
+  const matchesCity =
+    !cityFilter.trim() ||
+    (itinerary.days || []).some((day) =>
+      day.city.toLowerCase().includes(cityFilter.trim().toLowerCase())
+    );
+
+  return matchesMin && matchesMax && matchesCountry && matchesCity;
+});
   return (
     <main
       style={{
@@ -244,7 +270,92 @@ export default function ExplorePage() {
           Clear
         </button>
       </form>
+<div
+  style={{
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+    gap: 16,
+    marginBottom: 28,
+    padding: 20,
+    backgroundColor: "#f8fafc",
+    border: "1px solid #e2e8f0",
+    borderRadius: 10,
+  }}
+>
+  <div>
+    <label style={{ display: "block", marginBottom: 8, fontWeight: 600 }}>
+      Minimum Days
+    </label>
+    <input
+      type="number"
+      min="1"
+      value={minDays}
+      onChange={(event) => setMinDays(event.target.value)}
+      placeholder="Minimum duration"
+      style={{
+        width: "100%",
+        padding: 12,
+        border: "1px solid #cbd5e1",
+        borderRadius: 8,
+      }}
+    />
+  </div>
 
+  <div>
+    <label style={{ display: "block", marginBottom: 8, fontWeight: 600 }}>
+      Maximum Days
+    </label>
+    <input
+      type="number"
+      min="1"
+      value={maxDays}
+      onChange={(event) => setMaxDays(event.target.value)}
+      placeholder="Maximum duration"
+      style={{
+        width: "100%",
+        padding: 12,
+        border: "1px solid #cbd5e1",
+        borderRadius: 8,
+      }}
+    />
+  </div>
+
+  <div>
+    <label style={{ display: "block", marginBottom: 8, fontWeight: 600 }}>
+      Country
+    </label>
+    <input
+      type="text"
+      value={countryFilter}
+      onChange={(event) => setCountryFilter(event.target.value)}
+      placeholder="Filter by country"
+      style={{
+        width: "100%",
+        padding: 12,
+        border: "1px solid #cbd5e1",
+        borderRadius: 8,
+      }}
+    />
+  </div>
+
+  <div>
+    <label style={{ display: "block", marginBottom: 8, fontWeight: 600 }}>
+      City
+    </label>
+    <input
+      type="text"
+      value={cityFilter}
+      onChange={(event) => setCityFilter(event.target.value)}
+      placeholder="Filter by city"
+      style={{
+        width: "100%",
+        padding: 12,
+        border: "1px solid #cbd5e1",
+        borderRadius: 8,
+      }}
+    />
+  </div>
+</div>
       {notice && (
         <div
           style={{
@@ -275,7 +386,7 @@ export default function ExplorePage() {
 
       {loading ? (
         <p style={{ color: "#64748b" }}>Loading itineraries...</p>
-      ) : itineraries.length === 0 ? (
+     ) : filteredItineraries.length === 0 ? (
         <div
           style={{
             padding: 40,
@@ -298,7 +409,7 @@ export default function ExplorePage() {
             gap: 24,
           }}
         >
-          {itineraries.map((itinerary) => {
+          {filteredItineraries.map((itinerary) => {
             const cities = Array.from(
               new Set(
                 (itinerary.days || [])
