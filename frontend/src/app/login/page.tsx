@@ -135,7 +135,7 @@ function LoginPageContent() {
           <li>
             <button
               type="button"
-              onClick={() => { setEmail('traveler@test.com'); setPassword('password123'); }}
+              onClick={() => { setEmail('traveler@test.com'); setPassword('SecurePass123'); }}
               className={styles.demoBtn}
               disabled={loading}
             >
@@ -145,7 +145,7 @@ function LoginPageContent() {
           <li>
             <button
               type="button"
-              onClick={() => { setEmail('admin@test.com'); setPassword('password123'); }}
+              onClick={() => { setEmail('admin.test@test.com'); setPassword('SecurePass123'); }}
               className={styles.demoBtn}
               disabled={loading}
             >
@@ -155,7 +155,7 @@ function LoginPageContent() {
           <li>
             <button
               type="button"
-              onClick={() => { setEmail('airline@test.com'); setPassword('password123'); }}
+              onClick={() => { setEmail('airline.mod@test.com'); setPassword('SecurePass123'); }}
               className={styles.demoBtn}
               disabled={loading}
             >
@@ -165,7 +165,7 @@ function LoginPageContent() {
           <li>
             <button
               type="button"
-              onClick={() => { setEmail('hotel@test.com'); setPassword('password123'); }}
+              onClick={() => { setEmail('hotel.mod@test.com'); setPassword('SecurePass123'); }}
               className={styles.demoBtn}
               disabled={loading}
             >
