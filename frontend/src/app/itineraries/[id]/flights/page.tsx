@@ -4,9 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 
-const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
-).replace(/\/+$/, "");
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 
 type Airport = {
   _id: string;
@@ -23,43 +22,16 @@ type ItineraryDay = {
   city: string;
 };
 
-type CityGroup = {
-  city: string;
-  days: ItineraryDay[];
-};
-
 type Itinerary = {
   title: string;
+  startDate: string;
   days: ItineraryDay[];
 };
 
-type FlightSelection = {
-  from: string;
-  to: string;
-  departureDate: string;
-};
+type TripType = "ONE_WAY" | "ROUND_TRIP";
 
-function groupDaysByCity(days: ItineraryDay[]): CityGroup[] {
-  const groups: CityGroup[] = [];
-
-  for (const day of days) {
-    const city = (day.city || "").trim();
-    const lastGroup = groups[groups.length - 1];
-
-    if (
-      lastGroup &&
-      lastGroup.city.toLowerCase() === city.toLowerCase()
-    ) {
-      lastGroup.days.push(day);
-    } else {
-      groups.push({
-        city,
-        days: [day],
-      });
-    }
-  }
-
-  return groups;
+function dateValue(value?: string) {
+  return value ? value.slice(0, 10) : "";
 }
 
 export default function ItineraryFlightsPage() {
@@ -69,9 +41,13 @@ export default function ItineraryFlightsPage() {
 
   const [itinerary, setItinerary] = useState<Itinerary | null>(null);
   const [airports, setAirports] = useState<Airport[]>([]);
-  const [selections, setSelections] = useState<
-    Record<number, FlightSelection>
-  >({});
+
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [departureDate, setDepartureDate] = useState("");
+  const [returnDate, setReturnDate] = useState("");
+  const [tripType, setTripType] = useState<TripType>("ROUND_TRIP");
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -80,16 +56,17 @@ export default function ItineraryFlightsPage() {
       try {
         setError("");
 
-        const [itineraryResponse, airportsResponse] = await Promise.all([
-          fetch(`${API_URL}/api/itineraries/${id}`, {
-            credentials: "include",
-            cache: "no-store",
-          }),
-          fetch(`${API_URL}/api/airports`, {
-            credentials: "include",
-            cache: "no-store",
-          }),
-        ]);
+        const [itineraryResponse, airportsResponse] =
+          await Promise.all([
+            fetch(`${API_URL}/api/itineraries/${id}`, {
+              credentials: "include",
+              cache: "no-store",
+            }),
+            fetch(`${API_URL}/api/airports`, {
+              credentials: "include",
+              cache: "no-store",
+            }),
+          ]);
 
         if (!itineraryResponse.ok) {
           throw new Error("Unable to load itinerary.");
@@ -102,15 +79,26 @@ export default function ItineraryFlightsPage() {
         const itineraryData = await itineraryResponse.json();
         const airportData = await airportsResponse.json();
 
+        const days = itineraryData.days || [];
+
         setItinerary({
           title: itineraryData.title || "My Itinerary",
-          days: itineraryData.days || [],
+          startDate: dateValue(itineraryData.startDate),
+          days,
         });
 
         setAirports(airportData || []);
+
+        setDepartureDate(dateValue(itineraryData.startDate));
+
+        setReturnDate(
+          dateValue(days[days.length - 1]?.date)
+        );
       } catch (err) {
         setError(
-          err instanceof Error ? err.message : "Something went wrong."
+          err instanceof Error
+            ? err.message
+            : "Something went wrong."
         );
       } finally {
         setLoading(false);
@@ -122,86 +110,69 @@ export default function ItineraryFlightsPage() {
     }
   }, [id]);
 
-  const cityGroups = useMemo(
-    () => groupDaysByCity(itinerary?.days || []),
-    [itinerary]
+  const firstDayCity = itinerary?.days[0]?.city || "";
+
+  const destinationAirports = useMemo(
+    () =>
+      airports.filter(
+        (airport) =>
+          airport.city.trim().toLowerCase() ===
+          firstDayCity.trim().toLowerCase()
+      ),
+    [airports, firstDayCity]
   );
 
-  function getAirportsForCity(city: string) {
-    return airports.filter(
-      (airport) =>
-        airport.city.trim().toLowerCase() === city.trim().toLowerCase()
-    );
-  }
+  function handleSearch() {
+    setError("");
 
-  function updateSelection(
-    index: number,
-    field: keyof FlightSelection,
-    value: string,
-    defaultDate: string
-  ) {
-    setSelections((previous) => {
-      const current = previous[index] || {
-        from: "",
-        to: "",
-        departureDate: defaultDate,
-      };
-
-      return {
-        ...previous,
-        [index]: {
-          ...current,
-          [field]: value,
-        },
-      };
-    });
-  }
-
-  function searchFlights(
-    index: number,
-    fromCity: string,
-    toCity: string,
-    defaultDate: string
-  ) {
-    const selection = selections[index] || {
-      from: "",
-      to: "",
-      departureDate: defaultDate,
-    };
-
-    if (!selection.from || !selection.to) {
-      setError("Please select an airport for both cities.");
+    if (!itinerary?.days.length) {
+      setError("Please add itinerary days before searching for flights.");
       return;
     }
 
-    if (!selection.departureDate) {
-      setError("Please select a departure date.");
+    if (!from || !to) {
+      setError("Please select both departure and arrival airports.");
       return;
     }
 
-    if (selection.from === selection.to) {
+    if (from === to) {
       setError("Departure and arrival airports must be different.");
       return;
     }
 
-    setError("");
+    if (!departureDate) {
+      setError("Please select a departure date.");
+      return;
+    }
+
+    if (
+      tripType === "ROUND_TRIP" &&
+      (!returnDate || returnDate < departureDate)
+    ) {
+      setError("Return date must be on or after the departure date.");
+      return;
+    }
 
     const query = new URLSearchParams({
-      from: selection.from,
-      to: selection.to,
-      departureDate: selection.departureDate,
+      from,
+      to,
+      departureDate,
       adults: "1",
     });
+
+    if (tripType === "ROUND_TRIP") {
+      query.set("returnDate", returnDate);
+    }
 
     router.push(`/flights?${query.toString()}`);
   }
 
   if (loading) {
-    return <main style={{ padding: 40 }}>Loading itinerary flights...</main>;
-  }
-
-  if (error && !itinerary) {
-    return <main style={{ padding: 40, color: "red" }}>{error}</main>;
+    return (
+      <main style={{ padding: 40 }}>
+        Loading itinerary flights...
+      </main>
+    );
   }
 
   return (
@@ -217,7 +188,7 @@ export default function ItineraryFlightsPage() {
       </Link>
 
       <h1 style={{ fontSize: 30, marginTop: 24 }}>
-        Search Flights Between Cities
+        Search Flights from Your Itinerary
       </h1>
 
       <p style={{ color: "#64748b", marginBottom: 24 }}>
@@ -225,10 +196,12 @@ export default function ItineraryFlightsPage() {
       </p>
 
       {error && (
-        <p style={{ color: "red", marginBottom: 16 }}>{error}</p>
+        <p style={{ color: "red", marginBottom: 16 }}>
+          {error}
+        </p>
       )}
 
-      {cityGroups.length < 2 ? (
+      {!itinerary?.days.length ? (
         <section
           style={{
             padding: 20,
@@ -236,169 +209,148 @@ export default function ItineraryFlightsPage() {
             borderRadius: 10,
           }}
         >
-          Add days in at least two different consecutive cities to search
-          for flights between them.
+          Please add at least one day to your itinerary first.
         </section>
       ) : (
-        cityGroups.slice(0, -1).map((fromGroup, index) => {
-          const toGroup = cityGroups[index + 1];
+        <section
+          style={{
+            padding: 24,
+            border: "1px solid #e2e8f0",
+            borderRadius: 12,
+          }}
+        >
+          <p style={{ marginBottom: 20 }}>
+            **Destination city:** {firstDayCity}
+          </p>
 
-          const fromAirports = getAirportsForCity(fromGroup.city);
-          const toAirports = getAirportsForCity(toGroup.city);
-
-          const defaultDate = String(
-            toGroup.days[0]?.date || ""
-          ).slice(0, 10);
-
-          const selection = selections[index] || {
-            from: "",
-            to: "",
-            departureDate: defaultDate,
-          };
-
-          return (
-            <section
-              key={`${fromGroup.city}-${toGroup.city}-${index}`}
-              style={{
-                padding: 24,
-                marginBottom: 20,
-                border: "1px solid #e2e8f0",
-                borderRadius: 12,
-              }}
-            >
-              <h2 style={{ fontSize: 21, marginBottom: 8 }}>
-                {fromGroup.city} → {toGroup.city}
-              </h2>
-
-              <p style={{ color: "#64748b", marginBottom: 20 }}>
-                Suggested departure date: {defaultDate || "Not available"}
-              </p>
-
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-                  gap: 16,
-                }}
-              >
-                <label>
-                  Departure airport
-                  <select
-                    value={selection.from}
-                    onChange={(event) =>
-                      updateSelection(
-                        index,
-                        "from",
-                        event.target.value,
-                        defaultDate
-                      )
-                    }
-                    style={{
-                      display: "block",
-                      width: "100%",
-                      padding: 12,
-                      marginTop: 8,
-                      border: "1px solid #ccc",
-                      borderRadius: 8,
-                    }}
-                  >
-                    <option value="">Select airport</option>
-                    {fromAirports.map((airport) => (
-                      <option key={airport._id} value={airport.iataCode}>
-                        {airport.name} ({airport.iataCode})
-                      </option>
-                    ))}
-                  </select>
-                  {fromAirports.length === 0 && (
-                    <small>No airport found for {fromGroup.city}.</small>
-                  )}
-                </label>
-
-                <label>
-                  Arrival airport
-                  <select
-                    value={selection.to}
-                    onChange={(event) =>
-                      updateSelection(
-                        index,
-                        "to",
-                        event.target.value,
-                        defaultDate
-                      )
-                    }
-                    style={{
-                      display: "block",
-                      width: "100%",
-                      padding: 12,
-                      marginTop: 8,
-                      border: "1px solid #ccc",
-                      borderRadius: 8,
-                    }}
-                  >
-                    <option value="">Select airport</option>
-                    {toAirports.map((airport) => (
-                      <option key={airport._id} value={airport.iataCode}>
-                        {airport.name} ({airport.iataCode})
-                      </option>
-                    ))}
-                  </select>
-                  {toAirports.length === 0 && (
-                    <small>No airport found for {toGroup.city}.</small>
-                  )}
-                </label>
-
-                <label>
-                  Departure date
-                  <input
-                    type="date"
-                    value={selection.departureDate}
-                    onChange={(event) =>
-                      updateSelection(
-                        index,
-                        "departureDate",
-                        event.target.value,
-                        defaultDate
-                      )
-                    }
-                    style={{
-                      display: "block",
-                      width: "100%",
-                      padding: 12,
-                      marginTop: 8,
-                      border: "1px solid #ccc",
-                      borderRadius: 8,
-                    }}
-                  />
-                </label>
-              </div>
-
-              <button
-                type="button"
-                onClick={() =>
-                  searchFlights(
-                    index,
-                    fromGroup.city,
-                    toGroup.city,
-                    defaultDate
-                  )
+          <div style={{ marginBottom: 20 }}>
+            <label>
+              Trip type
+              <select
+                value={tripType}
+                onChange={(event) =>
+                  setTripType(event.target.value as TripType)
                 }
-                disabled={fromAirports.length === 0 || toAirports.length === 0}
-                style={{
-                  marginTop: 20,
-                  padding: "12px 20px",
-                  background: "#2563eb",
-                  color: "white",
-                  border: "none",
-                  borderRadius: 8,
-                  cursor: "pointer",
-                }}
+                style={inputStyle}
               >
-                Search Flights
-              </button>
-            </section>
-          );
-        })
+                <option value="ONE_WAY">One-way</option>
+                <option value="ROUND_TRIP">Round-trip</option>
+              </select>
+            </label>
+          </div>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+              gap: 16,
+            }}
+          >
+            <label>
+              Origin airport
+              <select
+                value={from}
+                onChange={(event) => setFrom(event.target.value)}
+                style={inputStyle}
+                required
+              >
+                <option value="">Choose any origin airport</option>
+                {airports.map((airport) => (
+                  <option
+                    key={airport._id}
+                    value={airport.iataCode}
+                  >
+                    {airport.city} - {airport.name} ({airport.iataCode})
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              Destination airport ({firstDayCity})
+              <select
+                value={to}
+                onChange={(event) => setTo(event.target.value)}
+                style={inputStyle}
+                required
+              >
+                <option value="">Choose destination airport</option>
+                {destinationAirports.map((airport) => (
+                  <option
+                    key={airport._id}
+                    value={airport.iataCode}
+                  >
+                    {airport.name} ({airport.iataCode})
+                  </option>
+                ))}
+              </select>
+              {destinationAirports.length === 0 && (
+                <p style={{ color: "#b45309", fontSize: 13 }}>
+                  No airports found for {firstDayCity}.
+                </p>
+              )}
+            </label>
+
+            <label>
+              Departure date
+              <input
+                type="date"
+                value={departureDate}
+                onChange={(event) =>
+                  setDepartureDate(event.target.value)
+                }
+                style={inputStyle}
+                required
+              />
+            </label>
+
+            {tripType === "ROUND_TRIP" && (
+              <label>
+                Return date
+                <input
+                  type="date"
+                  value={returnDate}
+                  min={departureDate}
+                  onChange={(event) =>
+                    setReturnDate(event.target.value)
+                  }
+                  style={inputStyle}
+                  required
+                />
+              </label>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleSearch}
+            disabled={destinationAirports.length === 0}
+            style={{
+              marginTop: 24,
+              padding: "12px 20px",
+              background: "#2563eb",
+              color: "white",
+              border: "none",
+              borderRadius: 8,
+              cursor: "pointer",
+              fontWeight: 600,
+            }}
+          >
+            Search Flights
+          </button>
+        </section>
       )}
     </main>
   );
 }
+
+const inputStyle = {
+  display: "block",
+  width: "100%",
+  padding: 12,
+  marginTop: 8,
+  border: "1px solid #ccc",
+  borderRadius: 8,
+  background: "white",
+  color: "#111827",
+};
