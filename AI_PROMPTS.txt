@@ -57,3 +57,79 @@ Pending Validation:
 - Full backend integration and functional testing.
 - ESLint compatibility verification.
 Source files and Git branch verified. Preliminary security pattern check passed. TypeScript compilation and production build passed on the temporary integration branch. Full functional integration and ESLint verification remain pending.
+
+
+================================================
+MEMBER 5 – ITINERARY FRONTEND
+
+Student: mark emad william
+Date: 2026-12-11
+
+Related Requirements:
+ITN-01, ITN-03, ITN-05, ITN-07, ITN-08,
+ITN-09, ITN-10, ITN-12, ITN-14, ITN-16,
+ITN-18, ITN-20, ITN-21
+
+------------------------------------------------
+Prompt 1:
+Review the Member 5 itinerary frontend pages against
+the project requirements and existing backend APIs.
+Identify missing functionality without replacing
+features that are already implemented.
+
+How the output was used:
+Reviewed itinerary creation, listing, editing,
+details, day management, activities, budgets,
+transport costs, public search and cloning.
+Existing working implementations were retained.
+
+------------------------------------------------
+Prompt 2:
+Review the Activity Management page against the
+backend Activity schema, controller and service.
+Align the frontend fields and implement image deletion.
+
+How the output was used:
+Aligned activity fields with the backend name,
+description, time and cost properties. Added image
+deletion using the backend image filename route.
+
+------------------------------------------------
+Prompt 3:
+Review the itinerary list and implement itinerary
+deletion using the existing backend endpoint.
+
+How the output was used:
+Added a confirmation before deletion, sent the
+backend DELETE request and updated the itinerary
+list after successful deletion.
+
+------------------------------------------------
+Prompt 4:
+Review transport management against the backend
+TransportCost schema and exchange-rate response.
+
+How the output was used:
+Added the required transport mode to the form,
+transport records and request payload. Displayed
+the exchange-rate update date.
+
+------------------------------------------------
+Prompt 5:
+Review budget management and budget summary
+against the backend budget categories and response.
+
+How the output was used:
+Aligned budget category values and display currency.
+Corrected the budget summary API URL.
+
+------------------------------------------------
+Prompt 6:
+Review the itinerary details page and implement
+budget subtotals for consecutive city groups.
+
+How the output was used:
+Reused the backend daily budget summary to calculate
+and display the budget subtotal for each city group.
+
+================================================
