@@ -14,35 +14,87 @@ import { useAuth } from '../../../lib/auth-context';
 
 export default function MyBlogPostsClient() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
 
   const [posts, setPosts] = useState<BlogPost[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!user) {
-      router.push('/login');
+    // Wait until authentication has been checked.
+    if (authLoading) {
       return;
     }
 
+    // Redirect only after confirming the user is not logged in.
+    if (!user) {
+      router.replace('/login');
+      return;
+    }
+
+    let cancelled = false;
+
     async function loadPosts() {
+      setLoading(true);
+      setError('');
+
       try {
         const data = await getMyPosts();
-        setPosts(data);
+
+        if (!cancelled) {
+          setPosts(data);
+        }
       } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to load your posts.',
-        );
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : 'Unable to load your posts.'
+          );
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
 
     loadPosts();
-  }, [user, router]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user, authLoading, router]);
+
+  async function handleRetry() {
+    setLoading(true);
+    setError('');
+
+    try {
+      const data = await getMyPosts();
+      setPosts(data);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to load your posts.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (authLoading || (!user && !error)) {
+    return (
+      <main style={{ padding: '60px', textAlign: 'center' }}>
+        Checking your account...
+      </main>
+    );
+  }
+
+  if (!user) {
+    return null;
+  }
 
   if (loading) {
     return (
@@ -83,6 +135,7 @@ export default function MyBlogPostsClient() {
           <h1 style={{ fontSize: '32px', fontWeight: 'bold' }}>
             My Blog Posts
           </h1>
+
           <p style={{ color: '#6b7280', marginTop: '8px' }}>
             Manage your published posts and saved drafts.
           </p>
@@ -104,7 +157,7 @@ export default function MyBlogPostsClient() {
       </div>
 
       {error && (
-        <p
+        <div
           role="alert"
           style={{
             background: '#fef2f2',
@@ -114,8 +167,24 @@ export default function MyBlogPostsClient() {
             marginBottom: '20px',
           }}
         >
-          {error}
-        </p>
+          <p>{error}</p>
+
+          <button
+            type="button"
+            onClick={handleRetry}
+            disabled={loading}
+            style={{
+              marginTop: '10px',
+              color: '#2563eb',
+              background: 'none',
+              border: 'none',
+              cursor: 'pointer',
+              fontWeight: '600',
+            }}
+          >
+            Try Again
+          </button>
+        </div>
       )}
 
       {!error && posts.length === 0 && (
@@ -130,9 +199,11 @@ export default function MyBlogPostsClient() {
           <h2 style={{ fontSize: '20px', fontWeight: '600' }}>
             You haven't created any posts yet.
           </h2>
+
           <p style={{ color: '#6b7280', margin: '12px 0 20px' }}>
             Start sharing your travel experiences!
           </p>
+
           <Link href="/blog/create" style={{ color: '#2563eb' }}>
             Create your first post
           </Link>
