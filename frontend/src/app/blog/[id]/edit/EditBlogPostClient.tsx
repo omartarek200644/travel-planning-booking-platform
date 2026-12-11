@@ -21,7 +21,7 @@ export default function EditBlogPostClient() {
   const router = useRouter();
   const postId = params.id as string;
 
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
 
   const [post, setPost] = useState<BlogPost | null>(null);
   const [title, setTitle] = useState('');
@@ -37,9 +37,25 @@ export default function EditBlogPostClient() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (authLoading) {
+      return;
+    }
+
+    if (!user) {
+      router.replace('/login');
+      return;
+    }
+
+    let cancelled = false;
+
     async function loadPost() {
+      setLoading(true);
+      setError('');
+
       try {
         const myPosts = await getMyPosts();
+
+        if (cancelled) return;
 
         const data = myPosts.find(
           (item) => item._id === postId
@@ -57,7 +73,7 @@ export default function EditBlogPostClient() {
             ? data.author
             : data.author._id || data.author.id;
 
-        if (!user || String(authorId) !== String(user.id)) {
+        if (String(authorId) !== String(user.id)) {
           setError('You are not authorized to edit this post.');
           return;
         }
@@ -68,22 +84,28 @@ export default function EditBlogPostClient() {
         setTags((data.tags || []).join(', '));
         setStatus(data.status);
       } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to load blog post.'
-        );
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : 'Unable to load blog post.'
+          );
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
 
-    if (user && postId) {
+    if (postId) {
       loadPost();
-    } else if (!user) {
-      router.push('/login');
     }
-  }, [postId, user, router]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [postId, user, authLoading, router]);
 
   function handleImageChange(
     event: React.ChangeEvent<HTMLInputElement>
@@ -117,7 +139,9 @@ export default function EditBlogPostClient() {
   }
 
   function handleRemoveExistingImage(image: string) {
-    setRemovedImages((current) => [...current, image]);
+    setRemovedImages((current) =>
+      current.includes(image) ? current : [...current, image]
+    );
   }
 
   function handleRemoveNewImage(index: number) {
@@ -153,6 +177,7 @@ export default function EditBlogPostClient() {
     setSaving(true);
 
     try {
+      // Save the post information first.
       await updateBlogPost(postId, {
         title: title.trim(),
         content: content.trim(),
@@ -160,12 +185,32 @@ export default function EditBlogPostClient() {
         status,
       });
 
-      for (const image of removedImages) {
+      // Remove images one at a time.
+      // Keep only unsuccessful removals pending for a retry.
+      for (const image of [...removedImages]) {
         await removeBlogImage(postId, image);
+
+        setPost((current) =>
+          current
+            ? {
+                ...current,
+                images: (current.images || []).filter(
+                  (item) => item !== image
+                ),
+              }
+            : current
+        );
+
+        setRemovedImages((current) =>
+          current.filter((item) => item !== image)
+        );
       }
 
+      // Upload new images. Clear the selected files only
+      // after the upload request succeeds.
       if (newImages.length > 0) {
         await uploadBlogImages(postId, newImages);
+        setNewImages([]);
       }
 
       if (status === 'draft') {
@@ -176,20 +221,24 @@ export default function EditBlogPostClient() {
     } catch (err) {
       setError(
         err instanceof Error
-          ? err.message
-          : 'Unable to save changes.'
+          ? `Some changes may have been saved. ${err.message} Please review the remaining changes and try again.`
+          : 'Unable to save all changes. Please review and try again.'
       );
     } finally {
       setSaving(false);
     }
   }
 
-  if (loading) {
+  if (authLoading || loading) {
     return (
       <main style={{ padding: '60px', textAlign: 'center' }}>
         Loading post...
       </main>
     );
+  }
+
+  if (!user) {
+    return null;
   }
 
   if (error && !post) {
@@ -412,6 +461,7 @@ export default function EditBlogPostClient() {
                   <button
                     type="button"
                     onClick={() => handleRemoveExistingImage(image)}
+                    disabled={saving}
                     style={{
                       color: '#dc2626',
                       border: 'none',
@@ -450,6 +500,7 @@ export default function EditBlogPostClient() {
             type="file"
             accept="image/jpeg,image/png"
             multiple
+            disabled={saving}
             onChange={handleImageChange}
             style={{
               width: '100%',
@@ -477,6 +528,7 @@ export default function EditBlogPostClient() {
               <button
                 type="button"
                 onClick={() => handleRemoveNewImage(index)}
+                disabled={saving}
                 style={{
                   color: '#dc2626',
                   border: 'none',
