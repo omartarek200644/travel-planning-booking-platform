@@ -7,6 +7,7 @@ import Link from "next/link";
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
+const ITEMS_PER_PAGE = 10;
 
 type ItineraryDay = {
   _id?: string;
@@ -64,6 +65,7 @@ function formatDate(date?: string) {
 export default function ExplorePage() {
   const [itineraries, setItineraries] = useState<Itinerary[]>([]);
   const [search, setSearch] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
   const [minDays, setMinDays] = useState("");
 const [maxDays, setMaxDays] = useState("");
 const [countryFilter, setCountryFilter] = useState("");
@@ -116,6 +118,9 @@ const [cityFilter, setCityFilter] = useState("");
     loadItineraries();
   }, [loadItineraries]);
 
+ useEffect(() => {
+  setCurrentPage(1);
+}, [search, minDays, maxDays, countryFilter, cityFilter]);
   const handleSearch = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     loadItineraries(search);
@@ -165,6 +170,7 @@ const [cityFilter, setCityFilter] = useState("");
     }
   };
 const filteredItineraries = itineraries.filter((itinerary) => {
+ 
   const duration = itinerary.days?.length || 0;
 
   const matchesMin =
@@ -187,6 +193,16 @@ const filteredItineraries = itineraries.filter((itinerary) => {
 
   return matchesMin && matchesMax && matchesCountry && matchesCity;
 });
+  const totalPages = Math.max(
+  1,
+  Math.ceil(filteredItineraries.length / ITEMS_PER_PAGE)
+);
+
+const paginatedItineraries = filteredItineraries.slice(
+  (currentPage - 1) * ITEMS_PER_PAGE,
+  currentPage * ITEMS_PER_PAGE
+);
+  
   return (
     <main
       style={{
@@ -409,7 +425,7 @@ const filteredItineraries = itineraries.filter((itinerary) => {
             gap: 24,
           }}
         >
-          {filteredItineraries.map((itinerary) => {
+          {paginatedItineraries.map((itinerary) => {
             const cities = Array.from(
               new Set(
                 (itinerary.days || [])
@@ -538,7 +554,57 @@ const filteredItineraries = itineraries.filter((itinerary) => {
             );
           })}
         </section>
-      )}
+     <div
+  style={{
+    display: "flex",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 16,
+    marginTop: 32,
+    flexWrap: "wrap",
+  }}
+>
+  <button
+    type="button"
+    onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+    disabled={currentPage === 1}
+    style={{
+      padding: "10px 18px",
+      border: "1px solid #cbd5e1",
+      borderRadius: 8,
+      backgroundColor: currentPage === 1 ? "#e2e8f0" : "#2563eb",
+      color: currentPage === 1 ? "#64748b" : "white",
+      cursor: currentPage === 1 ? "not-allowed" : "pointer",
+    }}
+  >
+    Previous
+  </button>
+
+  <span style={{ color: "#334155", fontWeight: 600 }}>
+    Page {currentPage} of {totalPages}
+  </span>
+
+  <button
+    type="button"
+    onClick={() =>
+      setCurrentPage((page) => Math.min(totalPages, page + 1))
+    }
+    disabled={currentPage === totalPages}
+    style={{
+      padding: "10px 18px",
+      border: "1px solid #cbd5e1",
+      borderRadius: 8,
+      backgroundColor:
+        currentPage === totalPages ? "#e2e8f0" : "#2563eb",
+      color: currentPage === totalPages ? "#64748b" : "white",
+      cursor:
+        currentPage === totalPages ? "not-allowed" : "pointer",
+    }}
+  >
+    Next
+  </button>
+</div>
+)}
     </main>
   );
 }
