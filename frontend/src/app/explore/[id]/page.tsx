@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
@@ -78,7 +78,7 @@ export default function PublicItineraryPage() {
         setError("");
 
         const response = await fetch(
-          `${API_URL}/api/itineraries/${id}`,
+          `${API_URL}/itineraries/${id}`,
           {
             credentials: "include",
             cache: "no-store",

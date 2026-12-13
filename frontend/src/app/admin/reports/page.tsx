@@ -24,7 +24,7 @@ async function AdminReportsContent({
       ? requestedPage
       : 1;
 
-  const limit = 20;
+  const limit = 10;
 
   let data: ReportsResponse = {
     reports: [],

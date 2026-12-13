@@ -1,4 +1,3 @@
-
 import {
   Body,
   Controller,
@@ -26,6 +25,11 @@ import {
 } from './dto/hotel.dto';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
+import type { JwtPayload } from '../auth/strategies/jwt.strategy';
+import { UserRole } from '../users/schemas/user.schema';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 
 @Controller('hotels')
@@ -36,6 +40,19 @@ export class HotelsController {
   @Get('search')
   searchHotels(@Query() query: SearchHotelsDto) {
     return this.hotels.searchHotels(query);
+  }
+
+  // Public catalog of active hotels with their active rooms
+  @Get('catalog')
+  getCatalog() {
+    return this.hotels.getCatalog();
+  }
+
+  // Moderator: every hotel this account owns
+  @Get('mine')
+  @UseGuards(JwtAuthGuard)
+  getMyHotels(@CurrentUser('sub') userId: string) {
+    return this.hotels.getMyHotels(userId);
   }
 
   // HTL-20: Current user's hotel bookings
@@ -71,10 +88,34 @@ export class HotelsController {
     );
   }
 
+  // Public: active rooms of a hotel
+  @Get(':id/rooms')
+  getPublicRooms(@Param('id') id: string) {
+    return this.hotels.getPublicRooms(id);
+  }
+
+  // Moderator: all rooms of their hotel, including inactive ones
+  @Get(':id/rooms/manage')
+  @UseGuards(JwtAuthGuard)
+  getManageRooms(
+    @CurrentUser('sub') userId: string,
+    @Param('id') id: string,
+  ) {
+    return this.hotels.getManageRooms(id, userId);
+  }
+
   // HTL-24: Get hotel reviews
   @Get(':id/reviews')
-  getHotelReviews(@Param('id') id: string) {
-    return this.hotels.getHotelReviews(id);
+  @UseGuards(OptionalJwtAuthGuard)
+  getHotelReviews(
+    @Param('id') id: string,
+    @CurrentUser() user?: JwtPayload,
+  ) {
+    return this.hotels.getHotelReviews(
+      id,
+      user?.sub,
+      user?.role === UserRole.ADMIN,
+    );
   }
 
   // HTL-23: Create hotel review
@@ -88,9 +129,10 @@ export class HotelsController {
     return this.hotels.createHotelReview(id, userId, dto);
   }
 
-  // HTL-01: Create hotel
+  // HTL-01: Create hotel. Admin only; the admin assigns the moderator afterwards.
   @Post()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
   create(
     @CurrentUser('sub') userId: string,
     @Body() dto: CreateHotelDto,

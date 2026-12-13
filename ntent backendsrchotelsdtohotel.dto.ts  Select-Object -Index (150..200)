@@ -1,0 +1,51 @@
+[1mdiff --git a/backend/src/hotels/schemas/room.schema.ts b/backend/src/hotels/schemas/room.schema.ts[m
+[1mindex f4bc7c8..312148f 100644[m
+[1m--- a/backend/src/hotels/schemas/room.schema.ts[m
+[1m+++ b/backend/src/hotels/schemas/room.schema.ts[m
+[36m@@ -3,6 +3,15 @@[m [mimport { HydratedDocument, Types } from 'mongoose';[m
+ [m
+ export type RoomDocument = HydratedDocument<Room>;[m
+ [m
+[32m+[m[32mexport const ROOM_TYPES: string[] = [[m
+[32m+[m[32m  'Single',[m
+[32m+[m[32m  'Double',[m
+[32m+[m[32m  'Twin',[m
+[32m+[m[32m  'Triple',[m
+[32m+[m[32m  'Family',[m
+[32m+[m[32m  'Suite',[m
+[32m+[m[32m];[m
+[32m+[m
+ @Schema({ timestamps: true })[m
+ export class Room {[m
+   @Prop({ type: Types.ObjectId, ref: 'Hotel', required: true, index: true })[m
+[36m@@ -11,6 +20,16 @@[m [mexport class Room {[m
+   @Prop({ required: true, trim: true })[m
+   name: string;[m
+ [m
+[32m+[m[32m  // Unique within the hotel. Optional in the schema so rooms created before this change still load.[m
+[32m+[m[32m  @Prop({ trim: true })[m
+[32m+[m[32m  roomNumber?: string;[m
+[32m+[m
+[32m+[m[32m  @Prop({ type: String, enum: ROOM_TYPES, default: 'Double' })[m
+[32m+[m[32m  roomType: string;[m
+[32m+[m
+[32m+[m[32m  @Prop({ default: 1, min: 1 })[m
+[32m+[m[32m  beds: number;[m
+[32m+[m
+   @Prop({ required: true, min: 1 })[m
+   capacity: number;[m
+ [m
+[36m@@ -26,3 +45,12 @@[m [mexport class Room {[m
+ }[m
+ [m
+ export const RoomSchema = SchemaFactory.createForClass(Room);[m
+[32m+[m
+[32m+[m[32m// Room numbers must be unique within a hotel (HTL-03)[m
+[32m+[m[32mRoomSchema.index([m
+[32m+[m[32m  { hotelId: 1, roomNumber: 1 },[m
+[32m+[m[32m  {[m
+[32m+[m[32m    unique: true,[m
+[32m+[m[32m    partialFilterExpression: { roomNumber: { $type: 'string' } },[m
+[32m+[m[32m  },[m
+[32m+[m[32m);[m
+\ No newline at end of file[m

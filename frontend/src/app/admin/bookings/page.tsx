@@ -2,8 +2,25 @@ import { Suspense } from 'react';
 import Link from 'next/link';
 import { requireAdmin } from '../server-auth';
 import { adminServerFetch } from '../server-api';
-import type { BookingsResponse } from '../types';
 import styles from '../admin.module.css';
+
+type BookingRow = {
+  id: string;
+  type: 'flight' | 'hotel';
+  reference: string;
+  customer: string;
+  provider: string;
+  startDate: string | null;
+  endDate: string | null;
+  amount: number;
+  status: string;
+  createdAt: string;
+};
+
+type BookingsResponse = {
+  bookings: BookingRow[];
+  total: number;
+};
 
 interface BookingFilters {
   page?: string;
@@ -15,6 +32,10 @@ interface BookingFilters {
 
 interface BookingsPageProps {
   searchParams: Promise<BookingFilters>;
+}
+
+function formatDate(value: string | null | undefined) {
+  return value ? new Date(value).toLocaleDateString() : '-';
 }
 
 async function AdminBookingsContent({
@@ -101,12 +122,16 @@ async function AdminBookingsContent({
           <option value="hotel">Hotel</option>
         </select>
 
-        <input
+        <select
           name="status"
           aria-label="Booking status"
-          placeholder="Booking status"
           defaultValue={status}
-        />
+        >
+          <option value="">All statuses</option>
+          <option value="pending">Pending</option>
+          <option value="confirmed">Confirmed</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
 
         <label>
           From:
@@ -144,30 +169,31 @@ async function AdminBookingsContent({
           <table className={styles.table}>
             <thead>
               <tr>
-                <th>Booking ID</th>
-                <th>User Email</th>
+                <th>Reference</th>
+                <th>Customer</th>
                 <th>Provider</th>
                 <th>Type</th>
+                <th>Dates</th>
                 <th>Status</th>
-                <th>Total Price</th>
-                <th>Created At</th>
+                <th>Amount</th>
+                <th>Booked On</th>
               </tr>
             </thead>
 
             <tbody>
               {data.bookings.map((booking) => (
                 <tr key={`${booking.type}-${booking.id}`}>
-                  <td>{booking.id}</td>
-                  <td>{booking.userEmail}</td>
-                  <td>{booking.providerName}</td>
+                  <td>{booking.reference || '-'}</td>
+                  <td>{booking.customer || '-'}</td>
+                  <td>{booking.provider || '-'}</td>
                   <td>{booking.type}</td>
-                  <td>{booking.status}</td>
-                  <td>{booking.totalPrice.toFixed(2)}</td>
                   <td>
-                    {new Date(
-                      booking.createdAt
-                    ).toLocaleDateString()}
+                    {formatDate(booking.startDate)}
+                    {booking.endDate ? ` → ${formatDate(booking.endDate)}` : ''}
                   </td>
+                  <td>{booking.status}</td>
+                  <td>{Number(booking.amount ?? 0).toFixed(2)}</td>
+                  <td>{formatDate(booking.createdAt)}</td>
                 </tr>
               ))}
             </tbody>

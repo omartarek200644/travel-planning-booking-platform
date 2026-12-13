@@ -28,6 +28,10 @@ import { User, UserDocument } from '../users/schemas/user.schema';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/schemas/notification.schema';
 
+// Minimum characters (after trimming) for a published post's content.
+// Drafts are not checked, so people can save work in progress.
+const MIN_PUBLISHED_CONTENT_LENGTH = 200;
+
 @Injectable()
 export class BlogService {
   constructor(
@@ -49,6 +53,17 @@ export class BlogService {
     }
   }
 
+  // Rejects short content for published posts only.
+  private assertPublishableContent(content: string | undefined): void {
+    const length = (content ?? '').trim().length;
+
+    if (length < MIN_PUBLISHED_CONTENT_LENGTH) {
+      throw new BadRequestException(
+        `A published post needs at least ${MIN_PUBLISHED_CONTENT_LENGTH} characters of content (currently ${length}). Save it as a draft or add more content.`,
+      );
+    }
+  }
+
   // CREATE POST
   async createPost(
     userId: string,
@@ -60,6 +75,13 @@ export class BlogService {
     },
   ) {
     this.validateObjectId(userId);
+
+    // Treat a missing status as published, so the minimum always applies unless it is a draft.
+    const status = data.status ?? PostStatus.PUBLISHED;
+
+    if (status === PostStatus.PUBLISHED) {
+      this.assertPublishableContent(data.content);
+    }
 
     const tags = data.tags ?? [];
 
@@ -77,6 +99,7 @@ export class BlogService {
 
     return this.postModel.create({
       ...data,
+      status,
       tags,
       author: new Types.ObjectId(userId),
     });
@@ -207,6 +230,17 @@ export class BlogService {
       throw new ForbiddenException(
         'You can only edit your own posts',
       );
+    }
+
+    // Only check when the content or the status is changing, so older posts
+    // can still have their tags or title edited.
+    if (data.content !== undefined || data.status !== undefined) {
+      const nextStatus = data.status ?? post.status;
+      const nextContent = data.content ?? post.content;
+
+      if (nextStatus === PostStatus.PUBLISHED) {
+        this.assertPublishableContent(nextContent);
+      }
     }
 
     if (data.tags) {
@@ -342,11 +376,22 @@ export class BlogService {
   }
 
   // GET POST COMMENTS
-  async getComments(postId: string) {
+  // Hidden comments (GEN-10) are returned only to their author and to admins.
+  async getComments(postId: string, viewerId?: string, isAdmin = false) {
     this.validateObjectId(postId);
 
+    const filter: Record<string, unknown> = { post: new Types.ObjectId(postId) };
+
+    if (!isAdmin) {
+      const visible: Record<string, unknown>[] = [{ hidden: { $ne: true } }];
+      if (viewerId && Types.ObjectId.isValid(viewerId)) {
+        visible.push({ author: new Types.ObjectId(viewerId) });
+      }
+      filter.$or = visible;
+    }
+
     return this.commentModel
-      .find({ post: new Types.ObjectId(postId) })
+      .find(filter)
       .populate('author', 'firstName lastName avatarUrl')
       .sort({ createdAt: -1 })
       .exec();
@@ -375,6 +420,10 @@ export class BlogService {
       throw new ForbiddenException(
         'You can only edit your own comments',
       );
+    }
+
+    if (comment.hidden) {
+      throw new ForbiddenException('This comment was hidden by a moderator');
     }
 
     comment.content = content.trim();

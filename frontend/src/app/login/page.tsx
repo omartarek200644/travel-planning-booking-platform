@@ -4,9 +4,10 @@ import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth-context';
-import { RouteGuard } from '@/lib/route-guards';
 import { roleHome } from '@/lib/role-home';
 import styles from './auth-form.module.css';
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api';
 
 // Only allow in-site paths, so the link can't send users to another website.
 function safeNext(value: string | null): string {
@@ -14,10 +15,16 @@ function safeNext(value: string | null): string {
   return value;
 }
 
+// Clears the session cookie on the server, then re-reads the (now empty) user.
+async function endSession(refresh: () => Promise<void>) {
+  await fetch(`${API_URL}/auth/logout`, { method: 'POST', credentials: 'include' }).catch(() => undefined);
+  await refresh();
+}
+
 function LoginPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user, login, loading, error: authError } = useAuth();
+  const { user, login, loading, error: authError, refresh } = useAuth();
 
   const nextParam = searchParams.get('next');
   const needsLogin = Boolean(nextParam);
@@ -27,18 +34,30 @@ function LoginPageContent() {
   const [error, setError] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
-  // Once login succeeds: go back to the page they came from, or to their role's home.
+  // Already signed in (and not in the middle of a new sign-in): send them on.
   useEffect(() => {
-    if (submitted && user) {
-      router.push(nextParam ? safeNext(nextParam) : roleHome(user.role));
-      router.refresh();
+    if (loading || submitted || !user) return;
+    if (user.role === 'admin') {
+      router.replace('/admin');
+      return;
     }
-  }, [submitted, user, nextParam, router]);
+    router.replace(nextParam ? safeNext(nextParam) : roleHome(user.role));
+  }, [user, loading, submitted, nextParam, router]);
+
+  // Just signed in: admins must use the admin sign-in page.
+  useEffect(() => {
+    if (!submitted || loading || !user) return;
+    if (user.role === 'admin') {
+      setError('Admin accounts must sign in at the admin sign-in page.');
+      void endSession(refresh).finally(() => setSubmitted(false));
+      return;
+    }
+    router.replace(nextParam ? safeNext(nextParam) : roleHome(user.role));
+  }, [submitted, loading, user, nextParam, router, refresh]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    setSubmitted(true);
 
     if (!email || !password) {
       setError('Please fill in all fields');
@@ -50,19 +69,20 @@ function LoginPageContent() {
       return;
     }
 
+    setSubmitted(true);
     await login(email, password);
   };
 
   return (
     <div className={styles.container}>
       <div className={styles.card}>
-        <h1 className={styles.title}>Welcome Back</h1>
-        <p className={styles.subtitle}>Sign in to your account</p>
+        <p className={styles.brand}>GIU Travel</p>
+        <h1 className={styles.title}>Welcome back</h1>
+        <p className={styles.subtitle}>Sign in to manage your trips and bookings</p>
 
         {needsLogin && (
-          <div className="mb-6 rounded border border-amber-400 bg-amber-50 p-3 text-sm text-black">
-            You need to log in before you can continue. Log in and we&apos;ll take you back to
-            where you were.
+          <div className={styles.notice} role="status">
+            You need to sign in before you can continue. We&apos;ll take you back to where you were.
           </div>
         )}
 
@@ -75,7 +95,7 @@ function LoginPageContent() {
         <form onSubmit={handleSubmit} className={styles.form} noValidate>
           <div className={styles.field}>
             <label htmlFor="email" className={styles.label}>
-              Email Address
+              Email address
             </label>
             <input
               type="email"
@@ -107,73 +127,32 @@ function LoginPageContent() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className={styles.input}
-              placeholder="••••••••"
+              placeholder="Enter your password"
               required
               disabled={loading}
             />
           </div>
 
-          <button
-            type="submit"
-            className={styles.submitBtn}
-            disabled={loading}
-          >
-            {loading ? 'Signing in...' : 'Sign In'}
+          <button type="submit" className={styles.submitBtn} disabled={loading}>
+            {loading ? 'Signing in...' : 'Sign in'}
           </button>
         </form>
 
+        <button
+          type="button"
+          onClick={() => router.push('/admin-login')}
+          disabled={loading}
+          className="mt-3 w-full rounded-lg border border-[#1E3A8A] bg-white px-4 py-2.5 text-sm font-semibold text-[#1E3A8A] transition-colors hover:bg-[#1E3A8A]/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          Admin sign in
+        </button>
+
         <p className={styles.footer}>
-          Don&apos;t have an account?{' '}
+          New here?{' '}
           <Link href="/register" className={styles.link}>
-            Create one
+            Create an account
           </Link>
         </p>
-
-        <div className={styles.divider}>
-          <span>Demo accounts (for testing)</span>
-        </div>
-        <ul className={styles.demoList} role="list">
-          <li>
-            <button
-              type="button"
-              onClick={() => { setEmail('traveler@test.com'); setPassword('SecurePass123'); }}
-              className={styles.demoBtn}
-              disabled={loading}
-            >
-              Traveler
-            </button>
-          </li>
-          <li>
-            <button
-              type="button"
-              onClick={() => { setEmail('admin.test@test.com'); setPassword('SecurePass123'); }}
-              className={styles.demoBtn}
-              disabled={loading}
-            >
-              Admin
-            </button>
-          </li>
-          <li>
-            <button
-              type="button"
-              onClick={() => { setEmail('airline.m1@test.com'); setPassword('SecurePass123'); }}
-              className={styles.demoBtn}
-              disabled={loading}
-            >
-              Airline Moderator
-            </button>
-          </li>
-          <li>
-            <button
-              type="button"
-              onClick={() => { setEmail('hotel.mod@test.com'); setPassword('SecurePass123'); }}
-              className={styles.demoBtn}
-              disabled={loading}
-            >
-              Hotel Moderator
-            </button>
-          </li>
-        </ul>
       </div>
     </div>
   );
@@ -182,9 +161,7 @@ function LoginPageContent() {
 export default function LoginPage() {
   return (
     <Suspense fallback={<p className="p-6">Loading...</p>}>
-      <RouteGuard requireGuest>
-        <LoginPageContent />
-      </RouteGuard>
+      <LoginPageContent />
     </Suspense>
   );
 }

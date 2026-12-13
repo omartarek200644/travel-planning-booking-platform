@@ -1,12 +1,13 @@
-
-
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
+
+// Uploaded images are served from the backend root (not /api).
+const BACKEND_ORIGIN = API_URL.replace(/\/api\/?$/, "");
 
 type Activity = {
   _id: string;
@@ -46,7 +47,7 @@ export default function ActivityManagementPage() {
       setError("");
 
       const response = await fetch(
-        `${API_URL}/api/itineraries/${id}`,
+        `${API_URL}/itineraries/${id}`,
         { credentials: "include" }
       );
 
@@ -108,16 +109,16 @@ export default function ActivityManagementPage() {
     setMessage("");
 
     const payload = {
-      name,
-      description,
-      time: time || undefined,
+      name: name.trim(),
+      description: description.trim(),
+      time: time.trim() || undefined,
       cost: Number(cost),
     };
 
     try {
       const url = editingId
-        ? `${API_URL}/api/itineraries/${id}/days/${selectedDay}/activities/${editingId}`
-        : `${API_URL}/api/itineraries/${id}/days/${selectedDay}/activities`;
+        ? `${API_URL}/itineraries/${id}/days/${selectedDay}/activities/${editingId}`
+        : `${API_URL}/itineraries/${id}/days/${selectedDay}/activities`;
 
       const response = await fetch(url, {
         method: editingId ? "PATCH" : "POST",
@@ -162,7 +163,7 @@ export default function ActivityManagementPage() {
 
     try {
       const response = await fetch(
-        `${API_URL}/api/itineraries/${id}/days/${selectedDay}/activities/${activityId}`,
+        `${API_URL}/itineraries/${id}/days/${selectedDay}/activities/${activityId}`,
         {
           method: "DELETE",
           credentials: "include",
@@ -194,14 +195,16 @@ export default function ActivityManagementPage() {
       setError("Image size must not exceed 5 MB.");
       return;
     }
-const activity = currentDay?.activities.find(
-  (item) => item._id === activityId
-);
 
-if ((activity?.images?.length ?? 0) >= 5) {
-  setError("An activity can have a maximum of 5 images.");
-  return;
-}
+    const activity = currentDay?.activities.find(
+      (item) => item._id === activityId
+    );
+
+    if ((activity?.images?.length ?? 0) >= 5) {
+      setError("An activity can have a maximum of 5 images.");
+      return;
+    }
+
     const formData = new FormData();
     formData.append("image", file);
 
@@ -211,7 +214,7 @@ if ((activity?.images?.length ?? 0) >= 5) {
 
     try {
       const response = await fetch(
-        `${API_URL}/api/itineraries/${id}/days/${selectedDay}/activities/${activityId}/images`,
+        `${API_URL}/itineraries/${id}/days/${selectedDay}/activities/${activityId}/images`,
         {
           method: "POST",
           credentials: "include",
@@ -258,7 +261,7 @@ if ((activity?.images?.length ?? 0) >= 5) {
       const imageName = getImageName(imageUrl);
 
       const response = await fetch(
-        `${API_URL}/api/itineraries/${id}/days/${selectedDay}/activities/${activityId}/images/${encodeURIComponent(imageName)}`,
+        `${API_URL}/itineraries/${id}/days/${selectedDay}/activities/${activityId}/images/${encodeURIComponent(imageName)}`,
         {
           method: "DELETE",
           credentials: "include",
@@ -286,7 +289,7 @@ if ((activity?.images?.length ?? 0) >= 5) {
 
   return (
     <main style={containerStyle}>
-      <button onClick={() => router.push("/itineraries")}>
+      <button onClick={() => router.push("/itineraries/itineraries")}>
         ← Back to Itineraries
       </button>
 
@@ -338,10 +341,12 @@ if ((activity?.images?.length ?? 0) >= 5) {
                 style={inputStyle}
               />
 
-              <label>Description</label>
+              <label>Description *</label>
               <textarea
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
+                required
+                maxLength={1000}
                 rows={3}
                 style={inputStyle}
               />
@@ -423,7 +428,7 @@ if ((activity?.images?.length ?? 0) >= 5) {
                           }}
                         >
                           <a
-                            href={image}
+                            href={`${BACKEND_ORIGIN}${image}`}
                             target="_blank"
                             rel="noreferrer"
                           >
@@ -471,7 +476,7 @@ if ((activity?.images?.length ?? 0) >= 5) {
                       <input
                         type="file"
                         accept="image/jpeg,image/png"
-                       disabled={saving || (activity.images?.length ?? 0) >= 5}
+                        disabled={saving || (activity.images?.length ?? 0) >= 5}
                         onChange={(event) => {
                           const file = event.target.files?.[0];
                           if (file) uploadImage(activity._id, file);

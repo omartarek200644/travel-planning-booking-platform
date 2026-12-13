@@ -20,6 +20,10 @@ export class HotelReview {
 
   @Prop({ required: true, trim: true })
   comment: string;
+
+  // Set by an admin (GEN-10). Hidden reviews are visible only to their author and admins.
+  @Prop({ type: Boolean, default: false, index: true })
+  hidden: boolean;
 }
 
 export const HotelReviewSchema = SchemaFactory.createForClass(HotelReview);

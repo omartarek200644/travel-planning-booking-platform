@@ -22,7 +22,7 @@ async function AdminAuditLogsContent({
       ? requestedPage
       : 1;
 
-  const limit = 20;
+  const limit = 10;
 
   let data: AuditLogsResponse = {
     logs: [],

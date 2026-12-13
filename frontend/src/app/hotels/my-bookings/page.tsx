@@ -4,6 +4,9 @@ import Link from 'next/link';
 import { RouteGuard } from '../../../lib/route-guards';
 import { useAuth } from '../../../lib/auth-context';
 import { useEffect, useRef, useState } from 'react';
+import HotelPaymentForm from '../HotelPaymentForm';
+import { refundLine } from '@/lib/refund';
+import { estimateHotelRefund, HotelCancellationTier } from '@/lib/hotel-refund';
 
 type Hotel = {
   _id: string;
@@ -11,6 +14,7 @@ type Hotel = {
   city: string;
   country: string;
   cancellationPolicy?: string;
+  cancellationTiers?: HotelCancellationTier[];
 };
 
 type BookedRoom = {
@@ -29,6 +33,8 @@ type Booking = {
   guests: number;
   totalPrice: number;
   status: string;
+  refundAmount?: number;
+  refundStatus?: string | null;
   createdAt?: string;
 };
 
@@ -36,6 +42,9 @@ type CancellationResponse = {
   message: string;
   bookingReference: string;
   status: string;
+  refundPercent: number;
+  refundAmount: number;
+  refundStatus: string | null;
 };
 
 const cardStyle = {
@@ -132,6 +141,31 @@ function statusColor(status: string) {
   }
 }
 
+// Text for the cancel dialog. The estimate uses the hotel's tiers; the backend's
+// answer after cancelling is the final amount.
+function describeRefund(booking: Booking): string {
+  if (booking.status.toLowerCase() === 'pending') {
+    return 'This reservation is unpaid, so there is nothing to refund.';
+  }
+
+  const hotel =
+    booking.hotelId && typeof booking.hotelId === 'object'
+      ? booking.hotelId
+      : null;
+
+  const estimate = estimateHotelRefund({
+    checkInDate: booking.checkInDate,
+    totalPrice: booking.totalPrice,
+    tiers: hotel?.cancellationTiers,
+  });
+
+  if (!estimate.cancellable) {
+    return 'This stay has already started, so it cannot be cancelled.';
+  }
+
+  return `Estimated refund: ${estimate.refundAmount.toFixed(2)} EGP (${estimate.refundPercent}% of ${Number(booking.totalPrice).toFixed(2)} EGP), based on the hotel's cancellation policy.`;
+}
+
 function MyHotelBookingsContent() {
   const { user, loading: authLoading } = useAuth();
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -147,6 +181,8 @@ function MyHotelBookingsContent() {
   const [filter, setFilter] = useState('all');
 
   const [cancellingId, setCancellingId] = useState('');
+
+  const [payingId, setPayingId] = useState('');
 
   const [selectedBooking, setSelectedBooking] =
     useState<Booking | null>(null);
@@ -229,14 +265,17 @@ function MyHotelBookingsContent() {
             ? {
                 ...booking,
                 status: response.status,
+                refundAmount: response.refundAmount,
+                refundStatus: response.refundStatus,
               }
             : booking,
         ),
       );
 
       setSuccess(
-        response.message ||
-          'Reservation cancelled successfully.',
+        response.refundAmount > 0
+          ? `Reservation cancelled. A refund of ${response.refundAmount.toFixed(2)} EGP is being processed.`
+          : 'Reservation cancelled successfully. No refund applies.',
       );
 
       setSelectedBooking(null);
@@ -508,6 +547,13 @@ function MyHotelBookingsContent() {
                 {booking.bookingReference}
               </p>
 
+              {status === 'cancelled' && (
+                <p>
+                  <strong>Refund:</strong>{' '}
+                  {refundLine(booking.refundAmount, booking.refundStatus)}
+                </p>
+              )}
+
               <div
                 style={{
                   display: 'grid',
@@ -556,8 +602,36 @@ function MyHotelBookingsContent() {
 
               {status === 'pending' && (
                 <p style={{ color: '#b45309' }}>
-                  Reservation pending confirmation.
+                  Reservation pending payment. Pay within
+                  10 minutes of booking or the rooms are released.
                 </p>
+              )}
+
+              {status === 'pending' && (
+                <div style={{ marginTop: '16px' }}>
+                  {payingId === booking._id ? (
+                    <HotelPaymentForm
+                      bookingId={booking._id}
+                      onPaid={() => {
+                        setPayingId('');
+                        setSuccess('Payment received. Your booking will show as confirmed shortly.');
+                        setRefresh((value) => value + 1);
+                      }}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActionError('');
+                        setSuccess('');
+                        setPayingId(booking._id);
+                      }}
+                      style={buttonStyle}
+                    >
+                      Pay now
+                    </button>
+                  )}
+                </div>
               )}
 
               <div
@@ -629,10 +703,7 @@ function MyHotelBookingsContent() {
               </p>
             )}
 
-          <p>
-            Cancellation does not automatically confirm
-            that a refund has been issued.
-          </p>
+          <p>{describeRefund(selectedBooking)}</p>
 
           {actionError && (
             <p role="alert" style={{ color: '#b91c1c' }}>

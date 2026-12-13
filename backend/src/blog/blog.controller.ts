@@ -1,4 +1,3 @@
-
 import {
   Controller,
   Get,
@@ -11,8 +10,6 @@ import {
   UseGuards,
   UseInterceptors,
   UploadedFiles,
-  ParseIntPipe,
-  DefaultValuePipe,
 } from '@nestjs/common';
 
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
@@ -20,7 +17,10 @@ import { FilesInterceptor } from '@nestjs/platform-express';
 
 import { BlogService } from './blog.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { UserRole } from '../users/schemas/user.schema';
+import type { JwtPayload } from '../auth/strategies/jwt.strategy';
 import { blogUploadOptions } from './blog-upload.config';
 
 @ApiTags('Blog')
@@ -28,16 +28,40 @@ import { blogUploadOptions } from './blog-upload.config';
 export class BlogController {
   constructor(private readonly blogService: BlogService) {}
 
-  // GET PUBLISHED POSTS WITH PAGINATION AND OPTIONAL TAG FILTER
+  // GET PUBLISHED POSTS
+  // ?tag=travel filters by tag (case-insensitive).
+  // ?page and ?limit paginate. Without them the full list is returned,
+  // so the current listing page keeps working until it adds paging.
   @Get()
-  getPublishedPosts(
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe)
-    page: number,
-    @Query('limit', new DefaultValuePipe(10), ParseIntPipe)
-    limit: number,
+  async getPublishedPosts(
+    @Query('page') pageParam?: string,
+    @Query('limit') limitParam?: string,
     @Query('tag') tag?: string,
   ) {
-    return this.blogService.getPublishedPosts();  }
+    const posts = await this.blogService.getPublishedPosts();
+
+    const wantedTag = tag?.trim().toLowerCase();
+
+    const filtered = wantedTag
+      ? posts.filter((post) =>
+          (post.tags ?? []).some(
+            (value) => value.toLowerCase() === wantedTag,
+          ),
+        )
+      : posts;
+
+    if (pageParam === undefined && limitParam === undefined) {
+      return filtered;
+    }
+
+    const page = Math.max(1, parseInt(pageParam ?? '1', 10) || 1);
+    const limit = Math.min(
+      50,
+      Math.max(1, parseInt(limitParam ?? '10', 10) || 10),
+    );
+
+    return filtered.slice((page - 1) * limit, page * limit);
+  }
 
   // SEARCH POSTS
   @Get('search')
@@ -61,8 +85,16 @@ export class BlogController {
 
   // GET POST COMMENTS
   @Get(':id/comments')
-  getComments(@Param('id') id: string) {
-    return this.blogService.getComments(id);
+  @UseGuards(OptionalJwtAuthGuard)
+  getComments(
+    @Param('id') id: string,
+    @CurrentUser() user?: JwtPayload,
+  ) {
+    return this.blogService.getComments(
+      id,
+      user?.sub,
+      user?.role === UserRole.ADMIN,
+    );
   }
 
   // GET ONE POST

@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -84,7 +84,7 @@ export default function ExplorePage() {
         : "";
 
       const response = await fetch(
-        `${API_URL}/api/itineraries/public${query}`,
+        `${API_URL}/itineraries/public${query}`,
         {
           method: "GET",
           credentials: "include",
@@ -137,7 +137,7 @@ export default function ExplorePage() {
       setNotice("");
 
       const response = await fetch(
-        `${API_URL}/api/itineraries/${itineraryId}/clone`,
+        `${API_URL}/itineraries/${itineraryId}/clone`,
         {
           method: "POST",
           credentials: "include",

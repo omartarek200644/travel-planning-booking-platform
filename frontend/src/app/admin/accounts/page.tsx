@@ -1,342 +1,370 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import { useAuth } from '@/lib/auth-context';
-import { RouteGuard } from '@/lib/route-guards';
-import { GlobalLoading } from '@/components/global-loading';
-import { InlineError } from '@/components/global-error';
-import { EmptyState } from '@/components/empty-state';
-import styles from './accounts.module.css';
+import { useCallback, useEffect, useState } from 'react';
+import { useConfirm } from '@/components/confirm-dialog';
+import type { FormEvent } from 'react';
+import { apiFetch } from '@/lib/api';
 
-interface User {
+type Account = {
   id: string;
   email: string;
   firstName: string;
   lastName: string;
   fullName: string;
   role: string;
-  createdAt: string;
-  isActive: boolean;
-}
+  status: string;
+  createdAt?: string;
+};
 
-interface UsersResponse {
-  users: User[];
+type AccountsResponse = {
+  users: Account[];
   total: number;
   page: number;
   limit: number;
-}
+};
 
-function AdminAccountsPageContent() {
-  const { user, loading: authLoading } = useAuth();
-  const router = useRouter();
+type Provider = {
+  id: string;
+  name: string;
+  location: string;
+};
 
-  const [users, setUsers] = useState<User[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
-  const [roleFilter, setRoleFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [page, setPage] = useState(1);
-  const [total, setTotal] = useState(0);
-  const limit = 10;
-  const [saving, setSaving] = useState<string | null>(null);
+type ProviderType = 'hotel' | 'airline';
 
-  const fetchUsers = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api';
-      const params = new URLSearchParams({
-        page: String(page),
-        limit: String(limit),
-      });
-      if (search) params.set('search', search);
-      if (roleFilter) params.set('role', roleFilter);
-      if (statusFilter) params.set('isActive', statusFilter);
+type Msg = { type: 'ok' | 'error'; text: string };
 
-      const cookieStore = await (await import('next/headers')).cookies();
-      const accessToken = cookieStore.get('access_token');
+const LIMIT = 10;
 
-      const response = await fetch(`${API_URL}/admin/users?${params.toString()}`, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(accessToken ? { Cookie: `access_token=${encodeURIComponent(accessToken.value)}` } : {}),
-        },
-        credentials: 'include',
-        cache: 'no-store',
-      });
+const ROLE_OPTIONS = [
+  { value: '', label: 'All roles' },
+  { value: 'user', label: 'Traveler' },
+  { value: 'admin', label: 'Admin' },
+  { value: 'airline_moderator', label: 'Airline moderator' },
+  { value: 'hotel_moderator', label: 'Hotel moderator' },
+];
 
-      if (!response.ok) {
-        const err = await response.json().catch(() => ({ message: 'Failed to load users' }));
-        throw new Error(err.message || 'Failed to load users');
-      }
+const STATUS_OPTIONS = [
+  { value: '', label: 'All statuses' },
+  { value: 'active', label: 'Active' },
+  { value: 'suspended', label: 'Suspended' },
+  { value: 'deactivated', label: 'Deactivated' },
+  { value: 'pending_verification', label: 'Pending verification' },
+];
 
-      const data: UsersResponse = await response.json();
-      setUsers(data.users);
-      setTotal(data.total);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load users');
-    } finally {
-      setLoading(false);
-    }
-  };
+// Mirrors the backend rules in create-moderator.dto.ts and reset-password.dto.ts
+const CREATE_PASSWORD_RULE = /^(?=.*[A-Za-z])(?=.*\d).{8,50}$/;
+const RESET_PASSWORD_RULE = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,50}$/;
 
-  useEffect(() => {
-    fetchUsers();
-  }, [page, search, roleFilter, statusFilter]);
+const emptyModerator = {
+  email: '',
+  password: '',
+  firstName: '',
+  lastName: '',
+  providerType: 'hotel' as ProviderType,
+  providerId: '',
+};
 
-  const handleRoleChange = async (userId: string, newRole: string) => {
-    setSaving(userId);
-    setError('');
-    try {
-      const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api';
-      const cookieStore = await (await import('next/headers')).cookies();
-      const accessToken = cookieStore.get('access_token');
-
-      const response = await fetch(`${API_URL}/admin/users/${userId}/role`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(accessToken ? { Cookie: `access_token=${encodeURIComponent(accessToken.value)}` } : {}),
-        },
-        body: JSON.stringify({ role: newRole }),
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        const err = await response.json().catch(() => ({ message: 'Failed to update role' }));
-        throw new Error(err.message || 'Failed to update role');
-      }
-
-      fetchUsers();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update role');
-    } finally {
-      setSaving(null);
-    }
-  };
-
-  const handleStatusChange = async (userId: string, isActive: boolean) => {
-    setSaving(userId);
-    setError('');
-    try {
-      const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api';
-      const cookieStore = await (await import('next/headers')).cookies();
-      const accessToken = cookieStore.get('access_token');
-
-      const response = await fetch(`${API_URL}/admin/users/${userId}/status`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(accessToken ? { Cookie: `access_token=${encodeURIComponent(accessToken.value)}` } : {}),
-        },
-        body: JSON.stringify({ isActive }),
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        const err = await response.json().catch(() => ({ message: 'Failed to update status' }));
-        throw new Error(err.message || 'Failed to update status');
-      }
-
-      fetchUsers();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update status');
-    } finally {
-      setSaving(null);
-    }
-  };
-
-  const handleDelete = async (userId: string) => {
-    if (!window.confirm('Are you sure you want to delete this user? This action cannot be undone.')) {
-      return;
-    }
-    setSaving(userId);
-    setError('');
-    try {
-      const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api';
-      const cookieStore = await (await import('next/headers')).cookies();
-      const accessToken = cookieStore.get('access_token');
-
-      const response = await fetch(`${API_URL}/admin/users/${userId}`, {
-        method: 'DELETE',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(accessToken ? { Cookie: `access_token=${encodeURIComponent(accessToken.value)}` } : {}),
-        },
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        const err = await response.json().catch(() => ({ message: 'Failed to delete user' }));
-        throw new Error(err.message || 'Failed to delete user');
-      }
-
-      fetchUsers();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete user');
-    } finally {
-      setSaving(null);
-    }
-  };
-
-  const roles = ['user', 'admin', 'airline_moderator', 'hotel_moderator'];
-  const filteredRoles = roles.filter(r => r !== user?.role); // Don't show current user's role for self
-
-  if (loading) {
-    return <GlobalLoading message="Loading users..." fullScreen />;
-  }
-
-  return (
-    <div className={styles.container}>
-      <div className={styles.header}>
-        <h1>Account Management</h1>
-        <p>Manage user accounts and roles</p>
-      </div>
-
-      {error && <InlineError message={error} onRetry={fetchUsers} />}
-
-      <div className={styles.filters}>
-        <input
-          type="search"
-          placeholder="Search by name or email..."
-          value={search}
-          onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-          className={styles.searchInput}
-          aria-label="Search users"
-        />
-        <select
-          value={roleFilter}
-          onChange={(e) => { setRoleFilter(e.target.value); setPage(1); }}
-          className={styles.filterSelect}
-          aria-label="Filter by role"
-        >
-          <option value="">All Roles</option>
-          {roles.map(role => (
-            <option key={role} value={role}>{role.replace('_', ' ')}</option>
-          ))}
-        </select>
-        <select
-          value={statusFilter}
-          onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
-          className={styles.filterSelect}
-          aria-label="Filter by status"
-        >
-          <option value="">All Status</option>
-          <option value="true">Active</option>
-          <option value="false">Inactive</option>
-        </select>
-      </div>
-
-      {users.length === 0 ? (
-        <EmptyState
-          icon="👥"
-          title="No Users Found"
-          message={search || roleFilter || statusFilter ? 'Try adjusting your filters' : 'No users in the system'}
-        />
-      ) : (
-        <>
-          <div className={styles.tableWrapper}>
-            <table className={styles.table} role="grid">
-              <thead>
-                <tr>
-                  <th scope="col">User</th>
-                  <th scope="col">Email</th>
-                  <th scope="col">Role</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Joined</th>
-                  <th scope="col">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {users.map((u) => (
-                  <tr key={u.id}>
-                    <td>
-                      <div className={styles.userCell}>
-                        <span className={styles.userName}>{u.fullName || u.firstName + ' ' + u.lastName}</span>
-                        <span className={styles.userId}>#{u.id.slice(-8)}</span>
-                      </div>
-                    </td>
-                    <td>{u.email}</td>
-                    <td>
-                      <select
-                        value={u.role}
-                        onChange={(e) => handleRoleChange(u.id, e.target.value)}
-                        disabled={saving === u.id || u.id === user?.id}
-                        className={styles.roleSelect}
-                        aria-label={`Change role for ${u.fullName}`}
-                      >
-                        {roles.map(role => (
-                          <option key={role} value={role}>{role.replace('_', ' ')}</option>
-                        ))}
-                      </select>
-                    </td>
-                    <td>
-                      <label className={styles.statusToggle}>
-                        <input
-                          type="checkbox"
-                          checked={u.isActive}
-                          onChange={(e) => handleStatusChange(u.id, e.target.checked)}
-                          disabled={saving === u.id || u.id === user?.id}
-                          className={styles.statusCheckbox}
-                        />
-                        <span className={styles.statusSlider} />
-                        <span className={styles.statusLabel}>{u.isActive ? 'Active' : 'Inactive'}</span>
-                      </label>
-                    </td>
-                    <td>{new Date(u.createdAt).toLocaleDateString()}</td>
-                    <td>
-                      <div className={styles.actions}>
-                        {u.id !== user?.id && (
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(u.id)}
-                            disabled={saving === u.id}
-                            className={styles.deleteBtn}
-                            aria-label={`Delete ${u.fullName}`}
-                          >
-                            🗑️
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <div className={styles.pagination}>
-            <button
-              onClick={() => setPage(p => Math.max(1, p - 1))}
-              disabled={page === 1}
-              className={styles.pageBtn}
-            >
-              Previous
-            </button>
-            <span className={styles.pageInfo}>
-              Page {page} of {Math.ceil(total / limit)}
-            </span>
-            <button
-              onClick={() => setPage(p => Math.min(Math.ceil(total / limit), p + 1))}
-              disabled={page * limit >= total}
-              className={styles.pageBtn}
-            >
-              Next
-            </button>
-          </div>
-        </>
-      )}
-    </div>
-  );
+function errText(err: unknown) {
+  return err instanceof Error ? err.message : 'Something went wrong';
 }
 
 export default function AdminAccountsPage() {
+  const { confirm, dialog } = useConfirm();
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+
+  const [searchDraft, setSearchDraft] = useState('');
+  const [search, setSearch] = useState('');
+  const [role, setRole] = useState('');
+  const [status, setStatus] = useState('');
+
+  const [moderator, setModerator] = useState(emptyModerator);
+  const [providers, setProviders] = useState<Provider[]>([]);
+
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<Msg | null>(null);
+
+  const load = useCallback(async () => {
+    const params = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
+    if (search) params.set('search', search);
+    if (role) params.set('role', role);
+    if (status) params.set('status', status);
+
+    const data = await apiFetch<AccountsResponse>(`/admin/accounts?${params.toString()}`);
+    setAccounts(data.users);
+    setTotal(data.total);
+  }, [page, search, role, status]);
+
+  useEffect(() => {
+    load().catch((err) => setMessage({ type: 'error', text: errText(err) }));
+  }, [load]);
+
+  const loadProviders = useCallback(async (type: ProviderType) => {
+    const data = await apiFetch<{ providers: Provider[] }>(
+      `/admin/providers?type=${type}&limit=100`,
+    );
+    setProviders(data.providers);
+  }, []);
+
+  useEffect(() => {
+    loadProviders(moderator.providerType).catch((err) =>
+      setMessage({ type: 'error', text: errText(err) }),
+    );
+  }, [moderator.providerType, loadProviders]);
+
+  async function run(action: () => Promise<unknown>, okText: string) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await action();
+      await load();
+      setMessage({ type: 'ok', text: okText });
+    } catch (err) {
+      setMessage({ type: 'error', text: errText(err) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function applySearch(event: FormEvent) {
+    event.preventDefault();
+    setPage(1);
+    setSearch(searchDraft.trim());
+  }
+
+  function changeRole(value: string) {
+    setPage(1);
+    setRole(value);
+  }
+
+  function changeStatus(value: string) {
+    setPage(1);
+    setStatus(value);
+  }
+
+  function createModerator(event: FormEvent) {
+    event.preventDefault();
+
+    if (!CREATE_PASSWORD_RULE.test(moderator.password)) {
+      setMessage({
+        type: 'error',
+        text: 'Password must be 8 to 50 characters with at least 1 letter and 1 number.',
+      });
+      return;
+    }
+
+    run(async () => {
+      await apiFetch('/admin/moderators', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...moderator,
+          email: moderator.email.trim(),
+          firstName: moderator.firstName.trim(),
+          lastName: moderator.lastName.trim(),
+        }),
+      });
+      setModerator(emptyModerator);
+    }, 'Moderator created.');
+  }
+
+  async function suspend(account: Account) {
+    const ok = await confirm({
+      message: `Suspend ${account.email}?`,
+      details: ['They will not be able to sign in.'],
+      confirmLabel: 'Suspend',
+      danger: true,
+    });
+    if (!ok) return;
+
+    run(
+      () =>
+        apiFetch(`/admin/accounts/${account.id}/suspend`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: 'suspended' }),
+        }),
+      'Account suspended.',
+    );
+  }
+
+  function reactivate(account: Account) {
+    run(
+      () => apiFetch(`/admin/accounts/${account.id}/reactivate`, { method: 'PATCH' }),
+      'Account reactivated.',
+    );
+  }
+
+  function resetPassword(account: Account) {
+    const newPassword = window.prompt(
+      `New password for ${account.email} (8 to 50 characters, with an uppercase letter, a lowercase letter, and a number):`,
+    );
+    if (!newPassword) return;
+
+    if (!RESET_PASSWORD_RULE.test(newPassword)) {
+      setMessage({
+        type: 'error',
+        text: 'Password must be 8 to 50 characters with an uppercase letter, a lowercase letter, and a number.',
+      });
+      return;
+    }
+
+    run(
+      () =>
+        apiFetch(`/admin/users/${account.id}/reset-password`, {
+          method: 'POST',
+          body: JSON.stringify({ newPassword }),
+        }),
+      `Password reset for ${account.email}.`,
+    );
+  }
+
+  const totalPages = Math.max(1, Math.ceil(total / LIMIT));
+  const input = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900';
+  const button = 'rounded-lg px-3 py-1 text-sm font-semibold text-white disabled:opacity-50';
+
   return (
-    <RouteGuard requireAuth allowedRoles={['admin']}>
-      <AdminAccountsPageContent />
-    </RouteGuard>
+    <div className="space-y-8 text-slate-900">
+      {dialog}
+      <h1 className="text-2xl font-bold">Accounts</h1>
+
+      {message && (
+        <p
+          role={message.type === 'error' ? 'alert' : 'status'}
+          className={`rounded-lg p-3 ${
+            message.type === 'error' ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'
+          }`}
+        >
+          {message.text}
+        </p>
+      )}
+
+      <section className="rounded-xl border bg-white p-6 shadow-sm">
+        <h2 className="mb-4 text-lg font-semibold">Create a moderator</h2>
+
+        <form onSubmit={createModerator} className="grid max-w-2xl gap-4">
+          <div className="grid grid-cols-2 gap-4">
+            <input className={input} type="email" placeholder="Email" required value={moderator.email}
+              onChange={(e) => setModerator({ ...moderator, email: e.target.value })} />
+            <input className={input} type="password" placeholder="Temporary password" required value={moderator.password}
+              onChange={(e) => setModerator({ ...moderator, password: e.target.value })} />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <input className={input} placeholder="First name" required value={moderator.firstName}
+              onChange={(e) => setModerator({ ...moderator, firstName: e.target.value })} />
+            <input className={input} placeholder="Last name" required value={moderator.lastName}
+              onChange={(e) => setModerator({ ...moderator, lastName: e.target.value })} />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <select className={input} value={moderator.providerType}
+              onChange={(e) =>
+                setModerator({ ...moderator, providerType: e.target.value as ProviderType, providerId: '' })
+              }>
+              <option value="hotel">Hotel</option>
+              <option value="airline">Airline</option>
+            </select>
+            <select className={input} required value={moderator.providerId}
+              onChange={(e) => setModerator({ ...moderator, providerId: e.target.value })}>
+              <option value="">Choose a {moderator.providerType}</option>
+              {providers.map((p) => (
+                <option key={p.id} value={p.id}>{p.name} ({p.location})</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <button type="submit" disabled={busy || !moderator.providerId}
+              className="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white disabled:opacity-50">
+              Create moderator
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section className="rounded-xl border bg-white p-6 shadow-sm">
+        <form onSubmit={applySearch} className="mb-6 flex flex-wrap gap-3">
+          <input
+            className={`${input} min-w-64 flex-1`}
+            placeholder="Search by name or email"
+            value={searchDraft}
+            onChange={(e) => setSearchDraft(e.target.value)}
+          />
+          <select className={input} value={role} onChange={(e) => changeRole(e.target.value)}>
+            {ROLE_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
+          </select>
+          <select className={input} value={status} onChange={(e) => changeStatus(e.target.value)}>
+            {STATUS_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
+          </select>
+          <button type="submit" className="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white">
+            Search
+          </button>
+        </form>
+
+        {accounts.length === 0 ? (
+          <p>No accounts match these filters.</p>
+        ) : (
+          <table className="w-full text-left">
+            <thead>
+              <tr className="border-b text-sm text-slate-500">
+                <th className="py-2">Name</th>
+                <th className="py-2">Email</th>
+                <th className="py-2">Role</th>
+                <th className="py-2">Status</th>
+                <th className="py-2">Joined</th>
+                <th className="py-2">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {accounts.map((a) => (
+                <tr key={a.id} className="border-b">
+                  <td className="py-3 font-semibold">{a.fullName}</td>
+                  <td className="py-3">{a.email}</td>
+                  <td className="py-3">{a.role}</td>
+                  <td className="py-3 capitalize">{a.status?.replace('_', ' ')}</td>
+                  <td className="py-3">
+                    {a.createdAt ? new Date(a.createdAt).toLocaleDateString('en-GB') : '—'}
+                  </td>
+                  <td className="space-x-2 py-3">
+                    {a.status === 'active' ? (
+                      <button type="button" disabled={busy} onClick={() => suspend(a)}
+                        className={`${button} bg-red-600`}>
+                        Suspend
+                      </button>
+                    ) : (
+                      <button type="button" disabled={busy} onClick={() => reactivate(a)}
+                        className={`${button} bg-slate-600`}>
+                        Reactivate
+                      </button>
+                    )}
+                    <button type="button" disabled={busy} onClick={() => resetPassword(a)}
+                      className={`${button} bg-amber-600`}>
+                      Reset password
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+
+        <div className="mt-6 flex items-center justify-between text-sm">
+          <span>
+            Page {page} of {totalPages} · {total} accounts
+          </span>
+          <div className="space-x-2">
+            <button type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}
+              className="rounded-lg border px-3 py-1 disabled:opacity-50">
+              Previous
+            </button>
+            <button type="button" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}
+              className="rounded-lg border px-3 py-1 disabled:opacity-50">
+              Next
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
   );
 }

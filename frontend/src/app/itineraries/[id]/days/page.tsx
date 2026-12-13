@@ -1,21 +1,16 @@
-
-
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import {
+  CityOption,
+  cityLabel,
+  fetchCityOptions,
+  withCurrentCity,
+} from "@/lib/cities";
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
-
-const CITIES = [
-  "Cairo",
-  "Alexandria",
-  "Paris",
-  "London",
-  "New York",
-  "Dubai",
-];
 
 type ItineraryDay = {
   _id: string;
@@ -31,7 +26,8 @@ export default function DayManagementPage() {
   const id = params.id as string;
 
   const [days, setDays] = useState<ItineraryDay[]>([]);
-  const [city, setCity] = useState("Cairo");
+  const [cityOptions, setCityOptions] = useState<CityOption[]>([]);
+  const [city, setCity] = useState("");
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -43,7 +39,7 @@ export default function DayManagementPage() {
       setError("");
 
       const response = await fetch(
-        `${API_URL}/api/itineraries/${id}`,
+        `${API_URL}/itineraries/${id}`,
         { credentials: "include" }
       );
 
@@ -52,6 +48,18 @@ export default function DayManagementPage() {
       }
 
       const data = await response.json();
+
+      // Only offer cities in this itinerary's countries.
+      const countries: string[] = data.countries?.length
+        ? data.countries
+        : data.country
+          ? [data.country]
+          : [];
+
+      const options = await fetchCityOptions(API_URL, countries);
+
+      setCityOptions(options);
+      setCity((current) => current || options[0]?.name || "");
       setDays(data.days || []);
     } catch (err) {
       setError(
@@ -66,6 +74,7 @@ export default function DayManagementPage() {
     if (id) loadDays();
   }, [id, loadDays]);
 
+  // API_URL already ends in /api, so these paths must not start with /api.
   async function sendRequest(
     url: string,
     method: string,
@@ -95,7 +104,7 @@ export default function DayManagementPage() {
 
     try {
       await sendRequest(
-        `/api/itineraries/${id}/days`,
+        `/itineraries/${id}/days`,
         "POST",
         { city, notes }
       );
@@ -117,7 +126,7 @@ export default function DayManagementPage() {
 
     try {
       await sendRequest(
-        `/api/itineraries/${id}/days/${day._id}`,
+        `/itineraries/${id}/days/${day._id}`,
         "PATCH",
         { city: day.city, notes: day.notes || "" }
       );
@@ -142,7 +151,7 @@ export default function DayManagementPage() {
 
     try {
       await sendRequest(
-        `/api/itineraries/${id}/days/${dayId}`,
+        `/itineraries/${id}/days/${dayId}`,
         "DELETE"
       );
 
@@ -165,7 +174,7 @@ export default function DayManagementPage() {
 
     try {
       await sendRequest(
-        `/api/itineraries/${id}/days/reorder`,
+        `/itineraries/${id}/days/reorder`,
         "PATCH",
         { dayIds: newDays.map((day) => day._id) }
       );
@@ -235,13 +244,21 @@ export default function DayManagementPage() {
     );
   }
 
+  function renderCityOptions(current: string) {
+    return withCurrentCity(cityOptions, current).map((option) => (
+      <option key={option.name} value={option.name}>
+        {cityLabel(option)}
+      </option>
+    ));
+  }
+
   if (loading) {
     return <main style={{ padding: "40px" }}>Loading days...</main>;
   }
 
   return (
     <main style={containerStyle}>
-      <button onClick={() => router.push("/itineraries")}>
+      <button onClick={() => router.push("/itineraries/itineraries")}>
         ← Back to Itineraries
       </button>
 
@@ -267,37 +284,43 @@ export default function DayManagementPage() {
       <section style={sectionStyle}>
         <h2>Add a New Day</h2>
 
-        <form onSubmit={addDay}>
-          <label>City</label>
-          <select
-            value={city}
-            onChange={(event) => setCity(event.target.value)}
-            style={inputStyle}
-          >
-            {CITIES.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
-          </select>
+        {cityOptions.length === 0 ? (
+          <p>
+            No cities are available for this itinerary&apos;s countries. Check
+            the countries on the itinerary.
+          </p>
+        ) : (
+          <form onSubmit={addDay}>
+            <label>City</label>
+            <select
+              value={city}
+              onChange={(event) => setCity(event.target.value)}
+              style={inputStyle}
+            >
+              {renderCityOptions(city)}
+            </select>
 
-          <label>Notes (optional)</label>
-          <textarea
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-            maxLength={1000}
-            rows={3}
-            style={inputStyle}
-          />
+            <label>Notes (optional)</label>
+            <textarea
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+              maxLength={1000}
+              rows={3}
+              style={inputStyle}
+            />
 
-          <button type="submit" disabled={saving || days.length >= 60}>
-            {saving ? "Saving..." : "Add Day"}
-          </button>
+            <button
+              type="submit"
+              disabled={saving || days.length >= 60 || !city}
+            >
+              {saving ? "Saving..." : "Add Day"}
+            </button>
 
-          {days.length >= 60 && (
-            <p>You have reached the maximum of 60 days.</p>
-          )}
-        </form>
+            {days.length >= 60 && (
+              <p>You have reached the maximum of 60 days.</p>
+            )}
+          </form>
+        )}
       </section>
 
       <section style={sectionStyle}>
@@ -336,11 +359,7 @@ export default function DayManagementPage() {
                 }
                 style={inputStyle}
               >
-                {CITIES.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
+                {renderCityOptions(day.city)}
               </select>
 
               <label>Notes</label>

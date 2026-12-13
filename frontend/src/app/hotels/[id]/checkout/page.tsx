@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useAuth } from '../../../../lib/auth-context';
+import HotelPaymentForm from '../../HotelPaymentForm';
 import {
   Suspense,
   useEffect,
@@ -197,6 +198,8 @@ function CheckoutContent() {
 
   const [booking, setBooking] =
     useState<BookingResponse | null>(null);
+
+  const [paid, setPaid] = useState(false);
 
   const submissionLock = useRef(false);
 
@@ -501,11 +504,29 @@ function CheckoutContent() {
             </p>
           )}
 
-          <p style={{ color: '#64748b' }}>
-            Reservation creation does not confirm
-            payment. Check your reservation status
-            before making any further payment.
-          </p>
+          {paid ? (
+            <p style={{ color: '#15803d', fontWeight: 600 }}>
+              Payment received. Your booking will show
+              as confirmed in My Hotel Reservations
+              within a moment.
+            </p>
+          ) : (
+            (booking.bookingId || booking._id) && (
+              <section style={{ marginTop: '24px' }}>
+                <h2 style={{ fontSize: '20px', fontWeight: 700 }}>
+                  Pay to confirm your booking
+                </h2>
+                <p style={{ color: '#64748b' }}>
+                  Your rooms are held for 10 minutes.
+                  Pay now to confirm the reservation.
+                </p>
+                <HotelPaymentForm
+                  bookingId={String(booking.bookingId || booking._id)}
+                  onPaid={() => setPaid(true)}
+                />
+              </section>
+            )
+          )}
 
           <div
             style={{

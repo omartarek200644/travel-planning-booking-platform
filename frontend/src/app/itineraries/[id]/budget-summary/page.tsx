@@ -1,4 +1,4 @@
-
+﻿
 "use client";
 
 import { useEffect, useState } from "react";
@@ -32,7 +32,7 @@ export default function BudgetSummaryPage() {
     async function loadSummary() {
       try {
         const response = await fetch(
-  `${API_URL}/api/itineraries/${id}/budget-summary`,
+  `${API_URL}/itineraries/${id}/budget-summary`,
   { credentials: "include" }
 );
 

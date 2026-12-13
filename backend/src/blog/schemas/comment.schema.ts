@@ -34,6 +34,10 @@ export class Comment {
     },
   })
   content: string;
+
+  // Set by an admin (GEN-10). Hidden comments are visible only to their author and admins.
+  @Prop({ type: Boolean, default: false, index: true })
+  hidden: boolean;
 }
 
 export const CommentSchema = SchemaFactory.createForClass(Comment);

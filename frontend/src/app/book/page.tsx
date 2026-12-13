@@ -154,13 +154,18 @@ function BookForm() {
               required
               className="rounded border px-3 py-2"
             />
-            <input
-              type="date"
-              value={p.dateOfBirth}
-              onChange={(e) => updatePassenger(i, 'dateOfBirth', e.target.value)}
-              required
-              className="rounded border px-3 py-2"
-            />
+
+            <label className="flex items-center gap-3">
+              <span className="w-28 shrink-0 text-sm font-medium">Birth date</span>
+              <input
+                type="date"
+                value={p.dateOfBirth}
+                onChange={(e) => updatePassenger(i, 'dateOfBirth', e.target.value)}
+                required
+                className="flex-1 rounded border px-3 py-2"
+              />
+            </label>
+
             <input
               placeholder="Passport number"
               value={p.passportNumber}
@@ -170,26 +175,34 @@ function BookForm() {
               required
               className="rounded border px-3 py-2"
             />
-            <input
-              type="number"
-              min={0}
-              placeholder="Extra bags"
-              value={p.extraBags}
-              onChange={(e) =>
-                updatePassenger(i, 'extraBags', Number(e.target.value))
-              }
-              className="rounded border px-3 py-2"
-            />
-            <input
-              type="number"
-              min={0}
-              placeholder="Extra bag weight (kg)"
-              value={p.extraBagWeightKg}
-              onChange={(e) =>
-                updatePassenger(i, 'extraBagWeightKg', Number(e.target.value))
-              }
-              className="rounded border px-3 py-2"
-            />
+
+            <label className="flex items-center gap-3">
+              <span className="w-28 shrink-0 text-sm font-medium">Luggage</span>
+              <input
+                type="number"
+                min={0}
+                placeholder="Extra bags"
+                value={p.extraBags}
+                onChange={(e) =>
+                  updatePassenger(i, 'extraBags', Number(e.target.value))
+                }
+                className="flex-1 rounded border px-3 py-2"
+              />
+            </label>
+
+            <label className="flex items-center gap-3">
+              <span className="w-28 shrink-0 text-sm font-medium">Weight (kg)</span>
+              <input
+                type="number"
+                min={0}
+                placeholder="Extra bag weight (kg)"
+                value={p.extraBagWeightKg}
+                onChange={(e) =>
+                  updatePassenger(i, 'extraBagWeightKg', Number(e.target.value))
+                }
+                className="flex-1 rounded border px-3 py-2"
+              />
+            </label>
           </fieldset>
         ))}
 

@@ -11,6 +11,7 @@ import { isValidObjectId, Model, Types } from 'mongoose';
 import { ExchangeRateService } from './exchange-rate.service';
 import { Itinerary, ItineraryDocument } from './schemas/itinerary.schema';
 import { City } from '../reference-data/schemas/city.schema';
+import { Country } from '../reference-data/schemas/country.schema';
 import { CreateItineraryDto } from './dto/create-itinerary.dto';
 import { UpdateItineraryDto } from './dto/update-itinerary.dto';
 import { CreateActivityDto, UpdateActivityDto } from './dto/activity.dto';
@@ -22,6 +23,9 @@ import {
 import { CreateDayDto } from './dto/create-day.dto';
 import { UpdateDayDto } from './dto/update-day.dto';
 
+// Default display currency for new itineraries.
+const DEFAULT_DISPLAY_CURRENCY = 'EGP';
+
 @Injectable()
 export class ItinerariesService {
   constructor(
@@ -29,6 +33,8 @@ export class ItinerariesService {
     private readonly model: Model<ItineraryDocument>,
     @InjectModel(City.name)
     private readonly cityModel: Model<City>,
+    @InjectModel(Country.name)
+    private readonly countryModel: Model<Country>,
     private readonly exchangeRateService: ExchangeRateService,
   ) {}
 
@@ -87,6 +93,54 @@ export class ItinerariesService {
     return city.name;
   }
 
+  // ITN-01: every country must come from the predefined country list.
+  // Duplicates (ignoring case) are removed and the stored spelling is used.
+  private async validateCountries(names: string[]): Promise<string[]> {
+    const result: string[] = [];
+    const seen = new Set<string>();
+
+    for (const raw of names ?? []) {
+      const name = raw?.trim();
+
+      if (!name) {
+        continue;
+      }
+
+      const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const country = await this.countryModel
+        .findOne({ name: { $regex: `^${escaped}$`, $options: 'i' } })
+        .lean();
+
+      if (!country) {
+        throw new BadRequestException(
+          `"${name}" is not in the predefined country list`,
+        );
+      }
+
+      const key = country.name.toLowerCase();
+
+      if (!seen.has(key)) {
+        seen.add(key);
+        result.push(country.name);
+      }
+    }
+
+    if (result.length === 0) {
+      throw new BadRequestException('Select at least one country');
+    }
+
+    return result;
+  }
+
+  // Countries available for the itinerary form (from the reference data).
+  async listCountries() {
+    return this.countryModel
+      .find()
+      .sort({ name: 1 })
+      .select('name code')
+      .lean();
+  }
+
   private groupDaysByCity(days: any[]) {
     const groups: { city: string; dayCount: number; days: any[] }[] = [];
 
@@ -110,20 +164,33 @@ export class ItinerariesService {
   }
 
   async create(userId: string, dto: CreateItineraryDto) {
+    const { countries, ...rest } = dto;
+    const validCountries = await this.validateCountries(countries);
+
     return this.model.create({
-      ...dto,
+      ...rest,
+      countries: validCountries,
+      country: validCountries.join(', '),
       ownerId: new Types.ObjectId(userId),
       startDate: new Date(dto.startDate),
-      displayCurrency: dto.displayCurrency?.toUpperCase() ?? 'USD',
+      displayCurrency:
+        dto.displayCurrency?.toUpperCase() ?? DEFAULT_DISPLAY_CURRENCY,
     });
   }
 
   async findMine(userId: string) {
-    return this.model.find({ ownerId: userId }).sort({ createdAt: -1 }).lean();
+    // Convert the ID explicitly so the match is always ObjectId-to-ObjectId.
+    const ownerId = new Types.ObjectId(userId);
+
+    // ITN-03: most recently updated first.
+    return this.model
+      .find({ ownerId })
+      .sort({ updatedAt: -1 })
+      .lean();
   }
 
   async findPublic(search?: string) {
-    const filter: any = { isPublic: true };
+    const filter: any = { isPublic: true, hidden: { $ne: true } };
 
     if (search?.trim()) {
       const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -132,6 +199,7 @@ export class ItinerariesService {
       filter.$or = [
         { title: searchRegex },
         { country: searchRegex },
+        { countries: searchRegex },
         { 'days.city': searchRegex },
       ];
     }
@@ -150,10 +218,14 @@ export class ItinerariesService {
       throw new NotFoundException('Itinerary not found');
     }
 
-    if (
-      !itinerary.isPublic &&
-      (!userId || itinerary.ownerId.toString() !== userId)
-    ) {
+    const isOwner = !!userId && itinerary.ownerId.toString() === userId;
+
+    // Hidden by a moderator (GEN-10): only the owner can still see it.
+    if (itinerary.hidden && !isOwner) {
+      throw new NotFoundException('Itinerary not found');
+    }
+
+    if (!itinerary.isPublic && !isOwner) {
       throw new ForbiddenException('You cannot access this private itinerary');
     }
 
@@ -166,7 +238,15 @@ export class ItinerariesService {
   async update(id: string, userId: string, dto: UpdateItineraryDto) {
     const itinerary = await this.findOwnedDocument(id, userId);
 
-    Object.assign(itinerary, dto);
+    const { countries, ...rest } = dto;
+
+    Object.assign(itinerary, rest);
+
+    if (countries !== undefined) {
+      const validCountries = await this.validateCountries(countries);
+      itinerary.countries = validCountries;
+      itinerary.country = validCountries.join(', ');
+    }
 
     if (dto.startDate) {
       itinerary.startDate = new Date(dto.startDate);
@@ -181,14 +261,21 @@ export class ItinerariesService {
   }
 
   async remove(id: string, userId: string) {
-    const deleted = await this.model.findOneAndDelete({
-      _id: id,
-      ownerId: userId,
-    });
-
-    if (!deleted) {
+    if (!isValidObjectId(id)) {
       throw new NotFoundException('Itinerary not found');
     }
+
+    const itinerary = await this.model.findById(id);
+
+    if (!itinerary) {
+      throw new NotFoundException('Itinerary not found');
+    }
+
+    if (itinerary.ownerId.toString() !== userId) {
+      throw new ForbiddenException('You can only delete your own itinerary');
+    }
+
+    await this.model.deleteOne({ _id: itinerary._id });
 
     return { message: 'Itinerary deleted successfully' };
   }
@@ -199,7 +286,7 @@ export class ItinerariesService {
     }
 
     const original = await this.model
-      .findOne({ _id: id, isPublic: true })
+      .findOne({ _id: id, isPublic: true, hidden: { $ne: true } })
       .lean();
 
     if (!original) {
@@ -293,6 +380,9 @@ export class ItinerariesService {
     return itinerary.save();
   }
 
+  // ITN-07: deleting a day renumbers the rest. Transport costs follow their days:
+  // a cost on the deleted day moves to the day that takes its place (or the last
+  // day), and costs on later days shift down by one.
   async deleteDay(id: string, dayId: string, userId: string) {
     const itinerary = await this.findOwnedDocument(id, userId);
 
@@ -308,12 +398,25 @@ export class ItinerariesService {
       throw new NotFoundException('Itinerary day not found');
     }
 
+    const deletedNumber = itinerary.days[index].dayNumber;
+
     itinerary.days.splice(index, 1);
     this.refreshDayNumbersAndDates(itinerary);
+
+    const remainingDays = itinerary.days.length;
+
+    for (const transport of itinerary.transportCosts) {
+      if (transport.dayNumber === deletedNumber) {
+        transport.dayNumber = Math.max(1, Math.min(deletedNumber, remainingDays));
+      } else if (transport.dayNumber > deletedNumber) {
+        transport.dayNumber -= 1;
+      }
+    }
 
     return itinerary.save();
   }
 
+  // ITN-08: moving days renumbers them. Transport costs move with their day.
   async reorderDays(id: string, userId: string, dayIds: string[]) {
     const itinerary = await this.findOwnedDocument(id, userId);
     const currentDays = [...itinerary.days];
@@ -329,6 +432,16 @@ export class ItinerariesService {
       );
     }
 
+    // Old day number -> new day number, so transport costs can follow their day.
+    const oldNumberById = new Map<string, number>(
+      currentDays.map((day: any) => [day._id.toString(), day.dayNumber]),
+    );
+    const newNumberByOldNumber = new Map<number, number>();
+
+    dayIds.forEach((dayId, index) => {
+      newNumberByOldNumber.set(oldNumberById.get(dayId)!, index + 1);
+    });
+
     const orderedDays = dayIds.map(
       (dayId) =>
         currentDays.find((day: any) => day._id?.toString() === dayId)!,
@@ -336,6 +449,14 @@ export class ItinerariesService {
 
     itinerary.days.splice(0, itinerary.days.length, ...orderedDays);
     this.refreshDayNumbersAndDates(itinerary);
+
+    for (const transport of itinerary.transportCosts) {
+      const next = newNumberByOldNumber.get(transport.dayNumber);
+
+      if (next !== undefined) {
+        transport.dayNumber = next;
+      }
+    }
 
     return itinerary.save();
   }
@@ -588,6 +709,9 @@ export class ItinerariesService {
     throw new NotFoundException('Budget entry not found');
   }
 
+  // ITN-14 / ITN-16 / ITN-18: totals by category and by day, converted to the
+  // itinerary's display currency. Transport costs that no longer match a day
+  // are still counted in the category totals.
   async getBudgetSummary(id: string, userId: string) {
     const itinerary = await this.findOwnedDocument(id, userId);
 
@@ -652,6 +776,22 @@ export class ItinerariesService {
         ),
         currency: displayCurrency,
       });
+    }
+
+    // Transport costs whose day no longer exists: count them in the totals.
+    const dayNumbers = new Set(itinerary.days.map((day) => day.dayNumber));
+
+    for (const transport of itinerary.transportCosts || []) {
+      if (!dayNumbers.has(transport.dayNumber)) {
+        const converted = await this.exchangeRateService.convertAmount(
+          Number(transport.amount) || 0,
+          (transport.currency || displayCurrency).toUpperCase(),
+          displayCurrency,
+        );
+
+        categories['intercity_transportation'] =
+          (categories['intercity_transportation'] || 0) + converted;
+      }
     }
 
     const total = Object.values(categories).reduce(

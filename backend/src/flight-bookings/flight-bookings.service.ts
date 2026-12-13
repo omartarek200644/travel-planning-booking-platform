@@ -79,6 +79,16 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     const rules = await this.loadRules(flightId, dto.cabinClass);
     const price = priceBooking(rules, dto.passengers, dto.seats);
 
+    // ACC-15: flights of a deactivated airline cannot be booked.
+    const flightRecord = await this.flights
+      .findById(flightId, { airlineId: 1 })
+      .populate('airlineId', 'isActive')
+      .lean();
+    const airline = (flightRecord as any)?.airlineId;
+    if (airline && airline.isActive === false) {
+      throw new ConflictException('This airline is not accepting bookings right now');
+    }
+
     // Atomic: take the seats only if this cabin still has enough left.
     const result = await this.flights.updateOne(
       {

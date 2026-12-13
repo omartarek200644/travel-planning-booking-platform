@@ -1,600 +1,434 @@
-
 'use client';
 
-import Link from 'next/link';
 import { Suspense, useEffect, useState } from 'react';
-import { useParams, useSearchParams } from 'next/navigation';
-
-type Room = {
-  _id: string;
-  name: string;
-  capacity: number;
-  pricePerNight: number;
-  totalUnits: number;
-};
+import Link from 'next/link';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { apiFetch } from '@/lib/api';
 
 type Hotel = {
   _id: string;
   name: string;
   city: string;
   country: string;
+  checkInTime?: string;
+  checkOutTime?: string;
+  cancellationPolicy?: string;
 };
 
-const cardStyle = {
+type Room = {
+  _id: string;
+  name: string;
+  capacity: number;
+  pricePerNight: number;
+  totalUnits?: number;
+};
+
+// One room unit's occupants. Children's ages are 0-17.
+type Occupant = {
+  adults: number;
+  childrenAges: number[];
+};
+
+const card: React.CSSProperties = {
   background: '#ffffff',
   border: '1px solid #e2e8f0',
-  borderRadius: '12px',
+  borderRadius: '16px',
   padding: '24px',
-  marginBottom: '20px',
+  marginBottom: '24px',
+  color: '#0f172a',
 };
 
-const buttonStyle = {
+const primary: React.CSSProperties = {
   padding: '12px 20px',
+  borderRadius: '10px',
   background: '#2563eb',
   color: '#ffffff',
   border: 'none',
-  borderRadius: '8px',
+  fontWeight: 600,
   cursor: 'pointer',
 };
 
-async function fetchApi<T>(
-  path: string,
-  signal?: AbortSignal,
-): Promise<T> {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+const smallField: React.CSSProperties = {
+  padding: '8px',
+  borderRadius: '8px',
+  border: '1px solid #cbd5e1',
+  width: '90px',
+};
 
-  if (!apiUrl) {
-    throw new Error('API URL is not configured.');
-  }
+function errText(err: unknown) {
+  return err instanceof Error ? err.message : 'Something went wrong.';
+}
 
-  const base = apiUrl.replace(/\/+$/, '');
-  const apiBase = base.endsWith('/api')
-    ? base
-    : `${base}/api`;
+function nightsBetween(from: string, to: string) {
+  const ms = new Date(to).getTime() - new Date(from).getTime();
+  return Math.max(0, Math.round(ms / 86400000));
+}
 
-  const response = await fetch(`${apiBase}${path}`, {
-    credentials: 'include',
-    cache: 'no-store',
-    signal,
-  });
+function unitGuests(unit: Occupant) {
+  return unit.adults + unit.childrenAges.length;
+}
 
-  if (!response.ok) {
-    const error = await response.json().catch(() => null);
-
-    throw new Error(
-      Array.isArray(error?.message)
-        ? error.message.join(', ')
-        : error?.message || 'Unable to load information.',
-    );
-  }
-
-  return response.json();
+// A unit is valid when it has at least one adult, children have ages 0-17,
+// and the unit does not exceed the room's capacity.
+function unitIsValid(unit: Occupant, capacity: number) {
+  return (
+    Number.isInteger(unit.adults) &&
+    unit.adults >= 1 &&
+    unit.childrenAges.every((age) => Number.isInteger(age) && age >= 0 && age <= 17) &&
+    unitGuests(unit) <= capacity
+  );
 }
 
 function BookingContent() {
-  const params = useParams<{ id: string }>();
-  const searchParams = useSearchParams();
+  const { id } = useParams<{ id: string }>();
+  const search = useSearchParams();
+  const router = useRouter();
 
-  const hotelId = params.id;
-
-  const checkInDate =
-    searchParams.get('checkInDate') || '';
-
-  const checkOutDate =
-    searchParams.get('checkOutDate') || '';
-
-  const guests = Number(
-    searchParams.get('guests') || '1',
-  );
+  const checkInDate = search.get('checkInDate') ?? '';
+  const checkOutDate = search.get('checkOutDate') ?? '';
+  const datesValid =
+    Boolean(checkInDate && checkOutDate) &&
+    new Date(checkOutDate) > new Date(checkInDate);
+  const nights = datesValid ? nightsBetween(checkInDate, checkOutDate) : 0;
 
   const [hotel, setHotel] = useState<Hotel | null>(null);
   const [rooms, setRooms] = useState<Room[]>([]);
-
-  const [quantities, setQuantities] = useState<
-    Record<string, number>
-  >({});
-
+  const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const [occupancy, setOccupancy] = useState<Record<string, Occupant[]>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const nights = Math.ceil(
-    (
-      new Date(checkOutDate).getTime() -
-      new Date(checkInDate).getTime()
-    ) /
-      (1000 * 60 * 60 * 24),
-  );
-
-  const validDates =
-    Boolean(checkInDate && checkOutDate) &&
-    Number.isFinite(nights) &&
-    nights > 0;
-
-  const validGuests =
-    Number.isInteger(guests) && guests >= 1;
-
   useEffect(() => {
-    const controller = new AbortController();
-
-    async function loadRooms() {
-      setLoading(true);
-      setError('');
-      setRooms([]);
-      setQuantities({});
-
-      try {
-        if (!validDates || !validGuests) {
-          throw new Error(
-            'Please select valid dates and guest count.',
-          );
-        }
-
-        const query = new URLSearchParams({
-          startDate: checkInDate,
-          endDate: checkOutDate,
-          guests: '1',
-        });
-
-        const id = encodeURIComponent(hotelId);
-
-        const [hotelData, roomData] =
-          await Promise.all([
-            fetchApi<Hotel>(
-              `/hotels/${id}`,
-              controller.signal,
-            ),
-
-            fetchApi<{ rooms: Room[] }>(
-              `/hotels/${id}/rooms/available?${query.toString()}`,
-              controller.signal,
-            ),
-          ]);
-
-        if (controller.signal.aborted) return;
-
-        setHotel(hotelData);
-
-        setRooms(
-          roomData.rooms.filter(
-            (room) => room.totalUnits > 0,
-          ),
-        );
-      } catch (err) {
-        if (controller.signal.aborted) return;
-
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to load available rooms.',
-        );
-      } finally {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      }
+    if (!datesValid) {
+      setError('Pick valid check-in and check-out dates on the hotel page first.');
+      setLoading(false);
+      return;
     }
 
-    loadRooms();
+    let cancelled = false;
 
-    return () => controller.abort();
-  }, [
-    hotelId,
-    checkInDate,
-    checkOutDate,
-    guests,
-    validDates,
-    validGuests,
-  ]);
+    // Guests are entered per room below, so the room list is not filtered by total guests.
+    const roomQuery = new URLSearchParams({
+      startDate: checkInDate,
+      endDate: checkOutDate,
+      guests: '1',
+    }).toString();
 
-  function updateQuantity(
-    room: Room,
-    quantity: number,
-  ) {
-    const safeQuantity = Math.max(
-      0,
-      Math.min(
-        room.totalUnits,
-        Math.floor(
-          Number.isFinite(quantity) ? quantity : 0,
-        ),
-      ),
-    );
+    Promise.all([
+      apiFetch<Hotel>(`/hotels/${id}`),
+      apiFetch<{ rooms: Room[] }>(`/hotels/${id}/rooms/available?${roomQuery}`),
+    ])
+      .then(([hotelData, roomData]) => {
+        if (cancelled) return;
+        setHotel(hotelData);
+        setRooms(roomData.rooms);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(errText(err));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
 
-    setQuantities((previous) => ({
-      ...previous,
-      [room._id]: safeQuantity,
-    }));
+    return () => {
+      cancelled = true;
+    };
+  }, [id, checkInDate, checkOutDate, datesValid]);
+
+  const selected = rooms.filter((room) => (quantities[room._id] ?? 0) > 0);
+
+  const total = selected.reduce(
+    (sum, room) => sum + room.pricePerNight * quantities[room._id] * nights,
+    0,
+  );
+
+  const totalGuests = selected.reduce(
+    (sum, room) =>
+      sum + (occupancy[room._id] ?? []).reduce((units, unit) => units + unitGuests(unit), 0),
+    0,
+  );
+
+  const allValid =
+    selected.length > 0 &&
+    selected.every((room) => {
+      const units = occupancy[room._id] ?? [];
+      return (
+        units.length === quantities[room._id] &&
+        units.every((unit) => unitIsValid(unit, room.capacity))
+      );
+    });
+
+  const canReview = allValid && datesValid;
+
+  function setQuantity(room: Room, value: number) {
+    const max = room.totalUnits ?? 1;
+    const clamped = Math.min(max, Math.max(0, value));
+
+    setQuantities((current) => ({ ...current, [room._id]: clamped }));
+
+    setOccupancy((current) => {
+      const existing = current[room._id] ?? [];
+      const next = Array.from(
+        { length: clamped },
+        (_, index) => existing[index] ?? { adults: 1, childrenAges: [] },
+      );
+      return { ...current, [room._id]: next };
+    });
   }
 
-  const selectedRooms = rooms
-    .filter((room) => (quantities[room._id] || 0) > 0)
-    .map((room) => ({
-      ...room,
-      quantity: quantities[room._id],
-    }));
+  function updateUnit(roomId: string, index: number, changes: Partial<Occupant>) {
+    setOccupancy((current) => {
+      const units = [...(current[roomId] ?? [])];
+      units[index] = { ...units[index], ...changes };
+      return { ...current, [roomId]: units };
+    });
+  }
 
-  const totalRooms = selectedRooms.reduce(
-    (total, room) => total + room.quantity,
-    0,
-  );
+  function setChildCount(roomId: string, index: number, count: number) {
+    const safeCount = Math.max(0, Math.min(10, Number.isNaN(count) ? 0 : count));
 
-  const totalCapacity = selectedRooms.reduce(
-    (total, room) =>
-      total + room.capacity * room.quantity,
-    0,
-  );
+    setOccupancy((current) => {
+      const units = [...(current[roomId] ?? [])];
+      const unit = units[index];
+      const ages = Array.from({ length: safeCount }, (_, i) => unit.childrenAges[i] ?? 0);
+      units[index] = { ...unit, childrenAges: ages };
+      return { ...current, [roomId]: units };
+    });
+  }
 
-  const pricePerNight = selectedRooms.reduce(
-    (total, room) =>
-      total + room.pricePerNight * room.quantity,
-    0,
-  );
+  function setChildAge(roomId: string, index: number, childIndex: number, age: number) {
+    setOccupancy((current) => {
+      const units = [...(current[roomId] ?? [])];
+      const ages = [...units[index].childrenAges];
+      ages[childIndex] = age;
+      units[index] = { ...units[index], childrenAges: ages };
+      return { ...current, [roomId]: units };
+    });
+  }
 
-  const totalPrice =
-    pricePerNight * (validDates ? nights : 0);
-
-  const canContinue =
-    !loading &&
-    !error &&
-    validDates &&
-    validGuests &&
-    totalRooms > 0 &&
-    totalCapacity >= guests;
-
-  const bookingParams = new URLSearchParams({
-    checkInDate,
-    checkOutDate,
-    guests: String(guests),
-  });
-
-  const checkoutParams = new URLSearchParams(
-    bookingParams,
-  );
-
-  checkoutParams.set(
-    'rooms',
-    JSON.stringify(
-      selectedRooms.map((room) => ({
+  // The checkout page creates the reservation, after the traveler reviews
+  // the rooms, accepts the policies and is signed in.
+  function goToCheckout() {
+    const roomsParam = JSON.stringify(
+      selected.map((room) => ({
         roomId: room._id,
-        quantity: room.quantity,
+        quantity: quantities[room._id],
+        occupancy: occupancy[room._id],
       })),
-    ),
-  );
+    );
 
-  const detailsUrl =
-    `/hotels/${encodeURIComponent(hotelId)}` +
-    `?${bookingParams.toString()}`;
+    const query = new URLSearchParams({
+      checkInDate,
+      checkOutDate,
+      guests: String(totalGuests),
+      rooms: roomsParam,
+    });
 
-  const checkoutUrl =
-    `/hotels/${encodeURIComponent(hotelId)}/checkout` +
-    `?${checkoutParams.toString()}`;
+    router.push(`/hotels/${id}/checkout?${query.toString()}`);
+  }
+
+  if (loading) {
+    return <p style={{ padding: '32px' }}>Loading rooms...</p>;
+  }
 
   return (
-    <main
-      style={{
-        maxWidth: '1100px',
-        margin: '0 auto',
-        padding: '32px 20px',
-        color: '#111827',
-      }}
-    >
-      <Link
-        href={detailsUrl}
-        style={{ color: '#2563eb' }}
-      >
-        Back to Hotel Details
+    <main style={{ maxWidth: '900px', margin: '0 auto', padding: '32px 20px', minHeight: '100vh', background: '#f1f5f9', color: '#0f172a' }}>
+      <Link href={`/hotels/${id}?${search.toString()}`} style={{ color: '#2563eb', fontWeight: 600, textDecoration: 'none' }}>
+        ← Back to hotel
       </Link>
 
-      <h1
-        style={{
-          fontSize: '32px',
-          fontWeight: 700,
-          marginTop: '24px',
-        }}
-      >
-        Select Your Rooms
+      <h1 style={{ fontSize: '32px', fontWeight: 800, margin: '16px 0 4px' }}>
+        {hotel ? hotel.name : 'Book your rooms'}
       </h1>
-
       {hotel && (
-        <p style={{ color: '#64748b' }}>
-          {hotel.name} — {hotel.city}, {hotel.country}
+        <p style={{ color: '#64748b', marginTop: 0 }}>
+          {hotel.city}, {hotel.country}
         </p>
       )}
 
-      <section
-        style={{
-          ...cardStyle,
-          marginTop: '24px',
-          background: '#eff6ff',
-        }}
-      >
-        <h2>Trip Information</h2>
-
-        <p>Check-in: {checkInDate || 'Not selected'}</p>
-
-        <p>Check-out: {checkOutDate || 'Not selected'}</p>
-
-        <p>Guests: {guests}</p>
-
-        <p>Nights: {validDates ? nights : 0}</p>
-
-        <Link
-          href={detailsUrl}
-          style={{ color: '#2563eb' }}
-        >
-          Change Dates or Guests
-        </Link>
+      <section style={card}>
+        <p style={{ margin: 0 }}>
+          {checkInDate} → {checkOutDate} · {nights} night(s) · {totalGuests} guest(s)
+        </p>
       </section>
 
-      {loading && (
-        <p role="status">Loading available rooms...</p>
-      )}
-
       {error && (
-        <p
-          role="alert"
-          style={{
-            background: '#fee2e2',
-            color: '#991b1b',
-            padding: '16px',
-            borderRadius: '8px',
-          }}
-        >
+        <p role="alert" style={{ padding: '14px', background: '#fee2e2', color: '#991b1b', borderRadius: '10px', marginBottom: '24px' }}>
           {error}
         </p>
       )}
 
-      {!loading &&
-        !error &&
-        rooms.length === 0 && (
-          <p>
-            No matching room types for these dates.
-          </p>
-        )}
+      {rooms.length === 0 && !error && <p>No rooms are free for these dates.</p>}
 
-      {!loading && !error && rooms.length > 0 && (
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns:
-              'repeat(auto-fit, minmax(280px, 1fr))',
-            gap: '24px',
-            alignItems: 'start',
-          }}
-        >
-          <section>
-            <h2>Choose Room Types</h2>
+      {rooms.length > 0 && (
+        <section style={card}>
+          <h2 style={{ marginTop: 0 }}>Choose your rooms</h2>
 
-            {rooms.map((room) => (
-              <article
-                key={room._id}
-                style={cardStyle}
-              >
-                <h3
-                  style={{
-                    fontSize: '22px',
-                    fontWeight: 600,
-                  }}
-                >
-                  {room.name}
-                </h3>
+          {rooms.map((room) => {
+            const available = room.totalUnits ?? 1;
+            const quantity = quantities[room._id] ?? 0;
+            const units = occupancy[room._id] ?? [];
 
-                <p>
-                  Capacity: {room.capacity} guests
-                  per room
-                </p>
-
-                <p>
-                  Total room units: {room.totalUnits}
-                </p>
-
-                <p
-                  style={{
-                    fontSize: '20px',
-                    color: '#2563eb',
-                    fontWeight: 700,
-                  }}
-                >
-                  {room.pricePerNight.toFixed(2)}
-                  {' / night'}
-                </p>
-
-                <label>
-                  Number of rooms
-
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '12px',
-                      marginTop: '12px',
-                    }}
-                  >
-                    <button
-                      type="button"
-                      aria-label={`Remove one ${room.name}`}
-                      disabled={
-                        !quantities[room._id]
-                      }
-                      onClick={() =>
-                        updateQuantity(
-                          room,
-                          (quantities[room._id] || 0) - 1,
-                        )
-                      }
-                      style={{
-                        ...buttonStyle,
-                        opacity: quantities[room._id]
-                          ? 1
-                          : 0.4,
-                      }}
-                    >
-                      -
-                    </button>
-
-                    <input
-                      type="number"
-                      aria-label={`${room.name} quantity`}
-                      min="0"
-                      max={room.totalUnits}
-                      step="1"
-                      value={
-                        quantities[room._id] || 0
-                      }
-                      onChange={(event) =>
-                        updateQuantity(
-                          room,
-                          Number(event.target.value),
-                        )
-                      }
-                      style={{
-                        width: '70px',
-                        padding: '10px',
-                        textAlign: 'center',
-                        border: '1px solid #cbd5e1',
-                        borderRadius: '8px',
-                      }}
-                    />
-
-                    <button
-                      type="button"
-                      aria-label={`Add one ${room.name}`}
-                      disabled={
-                        (quantities[room._id] || 0) >=
-                        room.totalUnits
-                      }
-                      onClick={() =>
-                        updateQuantity(
-                          room,
-                          (quantities[room._id] || 0) + 1,
-                        )
-                      }
-                      style={buttonStyle}
-                    >
-                      +
-                    </button>
-                  </div>
-                </label>
-              </article>
-            ))}
-          </section>
-
-          <aside
-            style={{
-              ...cardStyle,
-              background: '#f8fafc',
-            }}
-          >
-            <h2>Booking Summary</h2>
-
-            {selectedRooms.length === 0 && (
-              <p>No rooms selected yet.</p>
-            )}
-
-            {selectedRooms.map((room) => (
+            return (
               <div
                 key={room._id}
                 style={{
-                  padding: '12px 0',
+                  padding: '16px 0',
                   borderBottom: '1px solid #e2e8f0',
                 }}
               >
-                <strong>{room.name}</strong>
-
-                <p>Quantity: {room.quantity}</p>
-
-                <p>
-                  Subtotal:{' '}
-                  {(
-                    room.quantity *
-                    room.pricePerNight *
-                    nights
-                  ).toFixed(2)}
-                </p>
-              </div>
-            ))}
-
-            <p>Total rooms: {totalRooms}</p>
-
-            <p>Required capacity: {guests}</p>
-
-            <p>Selected capacity: {totalCapacity}</p>
-
-            <p>Number of nights: {nights}</p>
-
-            <hr
-              style={{
-                border: 'none',
-                borderTop: '1px solid #cbd5e1',
-                margin: '20px 0',
-              }}
-            />
-
-            <p>
-              Price per night: {pricePerNight.toFixed(2)}
-            </p>
-
-            <h3
-              style={{
-                fontSize: '26px',
-                color: '#2563eb',
-                fontWeight: 700,
-              }}
-            >
-              Total: {totalPrice.toFixed(2)}
-            </h3>
-
-            {totalRooms > 0 &&
-              totalCapacity < guests && (
-                <p
-                  role="alert"
-                  style={{ color: '#b91c1c' }}
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '16px',
+                    flexWrap: 'wrap',
+                  }}
                 >
-                  Select enough rooms to accommodate
-                  all guests.
+                  <div>
+                    <strong>{room.name}</strong>
+                    <p style={{ margin: '4px 0', color: '#64748b' }}>
+                      Up to {room.capacity} guest(s) per room · {room.pricePerNight.toFixed(2)} EGP / night
+                      {room.totalUnits !== undefined && ` · ${room.totalUnits} available`}
+                    </p>
+                  </div>
+
+                  {available <= 1 ? (
+                    // Only one unit exists, so a yes/no checkbox is clearer than a number.
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', fontWeight: 600 }}>
+                      <input
+                        type="checkbox"
+                        checked={quantity === 1}
+                        onChange={(e) => setQuantity(room, e.target.checked ? 1 : 0)}
+                        style={{ width: '20px', height: '20px', accentColor: '#2563eb' }}
+                      />
+                      Book this room
+                    </label>
+                  ) : (
+                    // Several units exist, so offer a dropdown limited to what is available.
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      Rooms
+                      <select
+                        value={quantity}
+                        onChange={(e) => setQuantity(room, Number(e.target.value))}
+                        style={{ padding: '8px', borderRadius: '8px', border: '1px solid #cbd5e1', minWidth: '96px' }}
+                      >
+                        <option value={0}>None</option>
+                        {Array.from({ length: available }, (_, i) => i + 1).map((n) => (
+                          <option key={n} value={n}>
+                            {n}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </div>
+
+                {quantity > 0 &&
+                  units.map((unit, index) => (
+                    <div
+                      key={index}
+                      style={{ background: '#f8fafc', borderRadius: '10px', padding: '12px', marginTop: '12px' }}
+                    >
+                      <p style={{ margin: '0 0 10px', fontWeight: 600 }}>
+                        {room.name}
+                        {quantity > 1 ? ` · room ${index + 1}` : ''}
+                      </p>
+
+                      <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
+                        <label style={{ display: 'grid', gap: '4px', fontSize: '14px' }}>
+                          Adults
+                          <input
+                            type="number"
+                            min={1}
+                            max={room.capacity}
+                            value={unit.adults}
+                            onChange={(e) =>
+                              updateUnit(room._id, index, { adults: Number(e.target.value) })
+                            }
+                            style={smallField}
+                          />
+                        </label>
+
+                        <label style={{ display: 'grid', gap: '4px', fontSize: '14px' }}>
+                          Children
+                          <input
+                            type="number"
+                            min={0}
+                            max={10}
+                            value={unit.childrenAges.length}
+                            onChange={(e) =>
+                              setChildCount(room._id, index, Number(e.target.value))
+                            }
+                            style={smallField}
+                          />
+                        </label>
+                      </div>
+
+                      {unit.childrenAges.length > 0 && (
+                        <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', marginTop: '12px' }}>
+                          {unit.childrenAges.map((age, childIndex) => (
+                            <label key={childIndex} style={{ display: 'grid', gap: '4px', fontSize: '14px' }}>
+                              Child {childIndex + 1} age
+                              <select
+                                value={age}
+                                onChange={(e) =>
+                                  setChildAge(room._id, index, childIndex, Number(e.target.value))
+                                }
+                                style={smallField}
+                              >
+                                {Array.from({ length: 18 }, (_, a) => a).map((a) => (
+                                  <option key={a} value={a}>
+                                    {a}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          ))}
+                        </div>
+                      )}
+
+                      {!unitIsValid(unit, room.capacity) && (
+                        <p style={{ color: '#991b1b', margin: '8px 0 0', fontSize: '14px' }}>
+                          This room holds at most {room.capacity} guest(s), and it needs at least one adult.
+                        </p>
+                      )}
+                    </div>
+                  ))}
+              </div>
+            );
+          })}
+
+          <div style={{ marginTop: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+            <div>
+              <p style={{ margin: 0 }}>
+                Estimated total: <strong>{total.toFixed(2)} EGP</strong>
+              </p>
+              {selected.length > 0 && !allValid && (
+                <p style={{ margin: '4px 0 0', color: '#991b1b' }}>
+                  Check the guests in each room before reviewing.
                 </p>
               )}
+            </div>
 
-            <p
-              style={{
-                fontSize: '14px',
-                color: '#64748b',
-                margin: '16px 0',
-              }}
+            <button
+              type="button"
+              onClick={goToCheckout}
+              disabled={!canReview}
+              style={{ ...primary, opacity: canReview ? 1 : 0.5, cursor: canReview ? 'pointer' : 'not-allowed' }}
             >
-              Final room availability and price will
-              be verified by the server when you
-              submit your reservation.
-            </p>
+              Review reservation
+            </button>
+          </div>
+        </section>
+      )}
 
-            {canContinue ? (
-              <Link
-                href={checkoutUrl}
-                style={{
-                  ...buttonStyle,
-                  display: 'block',
-                  textAlign: 'center',
-                  textDecoration: 'none',
-                }}
-              >
-                Continue to Reservation
-              </Link>
-            ) : (
-              <button
-                type="button"
-                disabled
-                style={{
-                  ...buttonStyle,
-                  width: '100%',
-                  background: '#94a3b8',
-                  cursor: 'not-allowed',
-                }}
-              >
-                Continue to Reservation
-              </button>
-            )}
-          </aside>
-        </div>
+      {hotel?.cancellationPolicy && (
+        <section style={card}>
+          <h2 style={{ marginTop: 0 }}>Cancellation policy</h2>
+          <p style={{ margin: 0 }}>{hotel.cancellationPolicy}</p>
+        </section>
       )}
     </main>
   );
@@ -602,7 +436,7 @@ function BookingContent() {
 
 export default function HotelBookingPage() {
   return (
-    <Suspense fallback={<p>Loading booking page...</p>}>
+    <Suspense fallback={<p style={{ padding: '32px' }}>Loading...</p>}>
       <BookingContent />
     </Suspense>
   );

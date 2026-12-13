@@ -1,36 +1,32 @@
 'use client';
 
-import Link from 'next/link';
-import { useAuth } from '../../../lib/auth-context';
-import { RouteGuard } from '../../../lib/route-guards';
-import { useState, useRef } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import Link from 'next/link';
+import { apiFetch } from '@/lib/api';
+import { useAuth } from '@/lib/auth-context';
+import { RouteGuard } from '@/lib/route-guards';
+import RoomsPanel from './RoomsPanel';
+
+type CancellationTier = {
+  daysBeforeCheckIn: number;
+  refundPercentage: number;
+};
 
 type Hotel = {
   _id: string;
   name: string;
   city: string;
   country: string;
+  address?: string;
   description?: string;
+  starClass?: number | null;
+  amenities?: string[];
+  photos?: string[];
   checkInTime?: string;
   checkOutTime?: string;
   cancellationPolicy?: string;
-};
-
-type Room = {
-  _id: string;
-  name: string;
-  capacity: number;
-  pricePerNight: number;
-  totalUnits: number;
-  isActive?: boolean;
-};
-
-type Availability = {
-  roomId: string;
-  roomName: string;
-  status: string;
-  reservationReference?: string | null;
+  cancellationTiers?: CancellationTier[];
 };
 
 type Reservation = {
@@ -43,1330 +39,571 @@ type Reservation = {
   status: string;
 };
 
-const cardStyle = {
+type Tab = 'profile' | 'rooms' | 'policies' | 'reservations';
+type Msg = { type: 'ok' | 'error'; text: string };
+
+type ProfileForm = {
+  name: string;
+  city: string;
+  country: string;
+  address: string;
+  description: string;
+  starClass: string;
+  amenities: string;
+  photos: string;
+};
+
+type TierRow = { days: string; refund: string };
+
+const emptyProfile: ProfileForm = {
+  name: '',
+  city: '',
+  country: '',
+  address: '',
+  description: '',
+  starClass: '',
+  amenities: '',
+  photos: '',
+};
+
+const emptyPolicies = { checkInTime: '15:00', checkOutTime: '12:00', cancellationPolicy: '' };
+
+const card: React.CSSProperties = {
   background: '#ffffff',
   border: '1px solid #e2e8f0',
   borderRadius: '12px',
   padding: '24px',
   marginBottom: '24px',
+  color: '#111827',
 };
 
-const inputStyle = {
+const input: React.CSSProperties = {
   width: '100%',
-  padding: '12px',
+  padding: '10px',
   border: '1px solid #cbd5e1',
   borderRadius: '8px',
   background: '#ffffff',
   color: '#111827',
-  boxSizing: 'border-box' as const,
+  boxSizing: 'border-box',
 };
 
-const buttonStyle = {
-  padding: '12px 20px',
+const button: React.CSSProperties = {
+  padding: '10px 16px',
   background: '#2563eb',
   color: '#ffffff',
   border: 'none',
   borderRadius: '8px',
   cursor: 'pointer',
+  marginRight: '8px',
 };
 
-async function apiRequest<T>(
-  path: string,
-  options: RequestInit = {},
-): Promise<T> {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api';
+// Row controls sit beside inputs, so they share the input height.
+const rowButton: React.CSSProperties = { ...button, height: '42px', marginRight: 0 };
 
-  if (!apiUrl) {
-    throw new Error('API URL is not configured.');
-  }
+const STAR_OPTIONS = [1, 2, 3, 4, 5];
 
-  const base = apiUrl.replace(/\/+$/, '');
-
-  const apiBase = base.endsWith('/api')
-    ? base
-    : `${base}/api`;
-
-  const response = await fetch(`${apiBase}${path}`, {
-    ...options,
-    credentials: 'include',
-    cache: 'no-store',
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
-  });
-
-  if (response.status === 401) {
-    throw new Error('Please sign in as a hotel moderator.');
-  }
-
-  if (response.status === 403) {
-    throw new Error(
-      'You can only manage your assigned hotel.',
-    );
-  }
-
-  if (!response.ok) {
-    const error = await response.json().catch(() => null);
-
-    throw new Error(
-      Array.isArray(error?.message)
-        ? error.message.join(', ')
-        : error?.message || 'Unable to complete request.',
-    );
-  }
-
-  if (response.status === 204) {
-    return undefined as T;
-  }
-
-  return response.json();
+function errText(err: unknown) {
+  return err instanceof Error ? err.message : 'Something went wrong';
 }
 
-const emptyRoom = {
-  name: '',
-  capacity: 1,
-  pricePerNight: 0,
-  totalUnits: 1,
-};
+function splitItems(text: string, separator: RegExp) {
+  return text
+    .split(separator)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
 
-function HotelModeratorContent() {
-  const [hotelId, setHotelId] = useState('');
-  const [hotel, setHotel] = useState<Hotel | null>(null);
-  const [rooms, setRooms] = useState<Room[]>([]);
-
-  const [availability, setAvailability] =
-    useState<Availability[]>([]);
-
-  const [reservations, setReservations] =
-    useState<Reservation[]>([]);
-
-  const [tab, setTab] = useState('profile');
-
+function ModeratorDashboard({ assignedHotelId }: { assignedHotelId?: string }) {
+  const [hotels, setHotels] = useState<Hotel[]>([]);
+  const [selectedId, setSelectedId] = useState('');
+  const [tab, setTab] = useState<Tab>('profile');
+  const [profile, setProfile] = useState<ProfileForm>(emptyProfile);
+  const [policies, setPolicies] = useState(emptyPolicies);
+  const [tiers, setTiers] = useState<TierRow[]>([]);
+  const [reservations, setReservations] = useState<Reservation[]>([]);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [message, setMessage] = useState<Msg | null>(null);
 
-  const [profile, setProfile] = useState({
-    name: '',
-    city: '',
-    country: '',
-    description: '',
-  });
+  const hotel = hotels.find((h) => h._id === selectedId) ?? null;
 
-  const [policies, setPolicies] = useState({
-    checkInTime: '15:00',
-    checkOutTime: '12:00',
-    cancellationPolicy: '',
-  });
+  // Loads every hotel this moderator owns. Keeps the requested hotel selected when possible.
+  const refreshHotels = useCallback(async (keepId?: string) => {
+    const list = await apiFetch<Hotel[]>('/hotels/mine');
+    const safeList = Array.isArray(list) ? list : [];
 
-  const [roomForm, setRoomForm] =
-    useState(emptyRoom);
+    setHotels(safeList);
+    setSelectedId((current) => {
+      const want = keepId ?? current;
+      if (want && safeList.some((h) => h._id === want)) return want;
+      return safeList[0]?._id ?? '';
+    });
+  }, []);
 
-  const [editingRoom, setEditingRoom] =
-    useState('');
+  useEffect(() => {
+    refreshHotels(assignedHotelId).catch((err) =>
+      setMessage({ type: 'error', text: errText(err) }),
+    );
+  }, [refreshHotels, assignedHotelId]);
 
-  const [roomId, setRoomId] =
-    useState('');
+  // Fill the forms when the selected hotel changes.
+  useEffect(() => {
+    if (!hotel) return;
+    setProfile({
+      name: hotel.name,
+      city: hotel.city,
+      country: hotel.country,
+      address: hotel.address ?? '',
+      description: hotel.description ?? '',
+      starClass: hotel.starClass ? String(hotel.starClass) : '',
+      amenities: (hotel.amenities ?? []).join(', '),
+      photos: (hotel.photos ?? []).join('\n'),
+    });
+    setPolicies({
+      checkInTime: hotel.checkInTime || '15:00',
+      checkOutTime: hotel.checkOutTime || '12:00',
+      cancellationPolicy: hotel.cancellationPolicy ?? '',
+    });
+    setTiers(
+      (hotel.cancellationTiers ?? []).map((tier) => ({
+        days: String(tier.daysBeforeCheckIn),
+        refund: String(tier.refundPercentage),
+      })),
+    );
+    setReservations([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hotel?._id]);
 
-  const [availabilityId, setAvailabilityId] =
-    useState('');
-
-  const [startDate, setStartDate] =
-    useState('');
-
-  const [endDate, setEndDate] =
-    useState('');
-
-  const [reservationFilter, setReservationFilter] =
-    useState('all');
-
-  const actionLock = useRef(false);
-
-  const id = encodeURIComponent(hotel?._id || '');
-
-  async function runAction(
-    action: () => Promise<void>,
-    message = '',
-  ) {
-    if (actionLock.current) return;
-
-    actionLock.current = true;
+  async function run(action: () => Promise<void>, okText: string) {
     setBusy(true);
-    setError('');
-    setSuccess('');
-
+    setMessage(null);
     try {
       await action();
-
-      if (message) {
-        setSuccess(message);
-      }
+      setMessage({ type: 'ok', text: okText });
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Something went wrong.',
-      );
+      setMessage({ type: 'error', text: errText(err) });
     } finally {
       setBusy(false);
-      actionLock.current = false;
     }
   }
 
-  function applyHotel(data: Hotel) {
-    setHotel(data);
-    setHotelId(data._id);
-
-    setProfile({
-      name: data.name,
-      city: data.city,
-      country: data.country,
-      description: data.description || '',
-    });
-
-    setPolicies({
-      checkInTime: data.checkInTime || '15:00',
-      checkOutTime: data.checkOutTime || '12:00',
-      cancellationPolicy:
-        data.cancellationPolicy || '',
-    });
+  function chooseHotel(id: string) {
+    setSelectedId(id);
+    setTab('profile');
+    setMessage(null);
   }
 
-  function validateDates() {
-    if (
-      !startDate ||
-      !endDate ||
-      !Number.isFinite(new Date(startDate).getTime()) ||
-      !Number.isFinite(new Date(endDate).getTime()) ||
-      new Date(endDate) <= new Date(startDate)
-    ) {
-      throw new Error(
-        'End date must be after start date.',
-      );
+  function saveProfile(event: FormEvent) {
+    event.preventDefault();
+    if (!hotel) return;
+
+    const photos = splitItems(profile.photos, /\n/);
+
+    if (photos.some((url) => !/^https?:\/\//i.test(url))) {
+      setMessage({ type: 'error', text: 'Each photo must be a web address starting with http:// or https://.' });
+      return;
     }
-  }
 
-  async function loadHotel(event: FormEvent) {
-    event.preventDefault();
-
-    await runAction(async () => {
-      setHotel(null);
-      setRooms([]);
-      setReservations([]);
-      setAvailability([]);
-      setEditingRoom('');
-      setRoomId('');
-      setAvailabilityId('');
-      setRoomForm(emptyRoom);
-
-      const selectedId = hotelId.trim();
-
-      if (!/^[a-fA-F0-9]{24}$/.test(selectedId)) {
-        throw new Error('Enter a valid hotel ID.');
-      }
-
-      const encodedId = encodeURIComponent(selectedId);
-
-      const data = await apiRequest<Hotel>(
-        `/hotels/${encodedId}`,
-      );
-
-      const bookingData =
-        await apiRequest<Reservation[]>(
-          `/hotels/${encodedId}/reservations`,
-        );
-
-      if (!Array.isArray(bookingData)) {
-        throw new Error(
-          'Unexpected reservations response.',
-        );
-      }
-
-      applyHotel(data);
-      setReservations(bookingData);
-      setTab('profile');
-    }, 'Hotel loaded successfully.');
-  }
-
-  async function saveProfile(event: FormEvent) {
-    event.preventDefault();
-
-    await runAction(async () => {
-      const data = await apiRequest<Hotel>(
-        hotel ? `/hotels/${id}` : '/hotels',
-        {
-          method: hotel ? 'PATCH' : 'POST',
-          body: JSON.stringify(profile),
-        },
-      );
-
-      applyHotel(data);
-    }, 'Hotel profile saved successfully.');
-  }
-
-  async function savePolicies(event: FormEvent) {
-    event.preventDefault();
-
-    if (!hotel) return;
-
-    await runAction(async () => {
-      const data = await apiRequest<Hotel>(
-        `/hotels/${id}/policies`,
-        {
-          method: 'PUT',
-          body: JSON.stringify(policies),
-        },
-      );
-
-      applyHotel(data);
-    }, 'Hotel policies updated successfully.');
-  }
-
-  async function loadRooms() {
-    if (!hotel) return;
-
-    await runAction(async () => {
-      validateDates();
-
-      const query = new URLSearchParams({
-        startDate,
-        endDate,
+    run(async () => {
+      await apiFetch(`/hotels/${hotel._id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: profile.name.trim(),
+          city: profile.city.trim(),
+          country: profile.country.trim(),
+          address: profile.address.trim(),
+          description: profile.description,
+          starClass: profile.starClass ? Number(profile.starClass) : null,
+          amenities: splitItems(profile.amenities, /,/),
+          photos,
+        }),
       });
-
-      const data = await apiRequest<{
-        rooms: Availability[];
-      }>(
-        `/hotels/${id}/availability?${query.toString()}`,
-      );
-
-      setAvailability(data.rooms);
-    });
+      await refreshHotels(hotel._id);
+    }, 'Hotel profile saved.');
   }
 
-  async function saveRoom(event: FormEvent) {
+  function savePolicies(event: FormEvent) {
     event.preventDefault();
-
     if (!hotel) return;
 
-    await runAction(async () => {
-      if (
-        !roomForm.name.trim() ||
-        !Number.isInteger(roomForm.capacity) ||
-        roomForm.capacity < 1 ||
-        !Number.isFinite(roomForm.pricePerNight) ||
-        roomForm.pricePerNight < 0 ||
-        !Number.isInteger(roomForm.totalUnits) ||
-        roomForm.totalUnits < 0
-      ) {
-        throw new Error('Invalid room information.');
+    const parsedTiers: CancellationTier[] = [];
+
+    for (let i = 0; i < tiers.length; i++) {
+      const days = Number(tiers[i].days);
+      const refund = Number(tiers[i].refund);
+
+      if (tiers[i].days.trim() === '' || !Number.isInteger(days) || days < 0) {
+        setMessage({ type: 'error', text: `Tier ${i + 1}: days before check-in must be a whole number, 0 or more.` });
+        return;
       }
 
-      if (
-        editingRoom &&
-        !/^[a-fA-F0-9]{24}$/.test(editingRoom)
-      ) {
-        throw new Error('Invalid room ID.');
+      if (tiers[i].refund.trim() === '' || Number.isNaN(refund) || refund < 0 || refund > 100) {
+        setMessage({ type: 'error', text: `Tier ${i + 1}: refund must be between 0 and 100.` });
+        return;
       }
 
-      const data = await apiRequest<Room>(
-        editingRoom
-          ? `/hotels/${id}/rooms/${encodeURIComponent(editingRoom)}`
-          : `/hotels/${id}/rooms`,
-        {
-          method: editingRoom ? 'PATCH' : 'POST',
-          body: JSON.stringify(roomForm),
-        },
-      );
+      parsedTiers.push({ daysBeforeCheckIn: days, refundPercentage: refund });
+    }
 
-      setRooms((previous) => [
-        ...previous.filter(
-          (room) => room._id !== data._id,
-        ),
-        data,
-      ]);
+    const dayValues = parsedTiers.map((tier) => tier.daysBeforeCheckIn);
 
-      setRoomId(data._id);
-      setRoomForm(emptyRoom);
-      setEditingRoom('');
-    }, 'Room saved successfully.');
-  }
-
-  async function deleteRoom(targetRoomId: string) {
-    if (!hotel) return;
-
-    if (
-      !/^[a-fA-F0-9]{24}$/.test(targetRoomId)
-    ) {
-      setError('Enter a valid room ID.');
+    if (new Set(dayValues).size !== dayValues.length) {
+      setMessage({ type: 'error', text: 'Each cancellation tier needs a different number of days before check-in.' });
       return;
     }
 
-    if (
-      !window.confirm(
-        'Are you sure you want to delete this room?',
-      )
-    ) {
-      return;
-    }
-
-    await runAction(async () => {
-      await apiRequest(
-        `/hotels/${id}/rooms/${encodeURIComponent(targetRoomId)}`,
-        {
-          method: 'DELETE',
-        },
-      );
-
-      setRooms((previous) =>
-        previous.filter(
-          (room) => room._id !== targetRoomId,
-        ),
-      );
-
-      setAvailability((previous) =>
-        previous.filter(
-          (room) => room.roomId !== targetRoomId,
-        ),
-      );
-
-      setEditingRoom('');
-      setRoomForm(emptyRoom);
-      setRoomId('');
-      setAvailabilityId('');
-    }, 'Room deleted successfully.');
+    run(async () => {
+      await apiFetch(`/hotels/${hotel._id}/policies`, {
+        method: 'PUT',
+        body: JSON.stringify({ ...policies, cancellationTiers: parsedTiers }),
+      });
+      await refreshHotels(hotel._id);
+    }, 'Policies saved.');
   }
 
-  async function saveAvailability(event: FormEvent) {
-    event.preventDefault();
-
+  function loadReservations() {
     if (!hotel) return;
 
-    await runAction(async () => {
-      validateDates();
-
-      if (!/^[a-fA-F0-9]{24}$/.test(roomId)) {
-        throw new Error('Enter a valid room ID.');
-      }
-
-      if (
-        availabilityId &&
-        !/^[a-fA-F0-9]{24}$/.test(availabilityId)
-      ) {
-        throw new Error('Invalid availability ID.');
-      }
-
-      const path =
-        `/hotels/${id}/rooms/` +
-        `${encodeURIComponent(roomId)}/availability`;
-
-      const data = await apiRequest<{ _id?: string }>(
-        availabilityId
-          ? `${path}/${encodeURIComponent(availabilityId)}`
-          : path,
-        {
-          method: availabilityId ? 'PATCH' : 'POST',
-          body: JSON.stringify({
-            startDate,
-            endDate,
-          }),
-        },
-      );
-
-      if (data?._id) {
-        setAvailabilityId(data._id);
-      }
-
-      setAvailability([]);
-    }, 'Room availability saved successfully.');
+    run(async () => {
+      const data = await apiFetch<Reservation[]>(`/hotels/${hotel._id}/reservations`);
+      setReservations(Array.isArray(data) ? data : []);
+    }, 'Reservations loaded.');
   }
 
-  async function deleteAvailability() {
-    if (!hotel) return;
-
-    if (
-      !/^[a-fA-F0-9]{24}$/.test(roomId) ||
-      !/^[a-fA-F0-9]{24}$/.test(availabilityId)
-    ) {
-      setError(
-        'Valid room and availability IDs are required.',
-      );
-      return;
-    }
-
-    if (
-      !window.confirm(
-        'Delete this availability record?',
-      )
-    ) {
-      return;
-    }
-
-    await runAction(async () => {
-      await apiRequest(
-        `/hotels/${id}/rooms/${encodeURIComponent(roomId)}/availability/${encodeURIComponent(availabilityId)}`,
-        {
-          method: 'DELETE',
-        },
-      );
-
-      setAvailabilityId('');
-      setAvailability([]);
-    }, 'Availability record deleted successfully.');
-  }
-
-  async function loadReservations() {
-    if (!hotel) return;
-
-    await runAction(async () => {
-      const data = await apiRequest<Reservation[]>(
-        `/hotels/${id}/reservations`,
-      );
-
-      if (!Array.isArray(data)) {
-        throw new Error(
-          'Unexpected reservations response.',
-        );
-      }
-
-      setReservations(data);
-    });
-  }
-
-  const filteredReservations =
-    reservations.filter(
-      (reservation) =>
-        reservationFilter === 'all' ||
-        reservation.status.toLowerCase() ===
-          reservationFilter,
-    );
-
-  const tabs = [
-    { id: 'profile', label: 'Hotel Profile' },
-    { id: 'rooms', label: 'Room Management' },
-    { id: 'availability', label: 'Availability' },
-    { id: 'policies', label: 'Hotel Policies' },
+  const tabs: { id: Tab; label: string }[] = [
+    { id: 'profile', label: 'Hotel profile' },
+    { id: 'rooms', label: 'Rooms and availability' },
+    { id: 'policies', label: 'Policies' },
     { id: 'reservations', label: 'Reservations' },
   ];
 
   return (
     <main
       style={{
-        maxWidth: '1200px',
+        maxWidth: '1100px',
         margin: '0 auto',
         padding: '32px 20px',
-        color: '#111827',
+        minHeight: '100vh',
+        background: '#f1f5f9',
+        color: '#0f172a',
       }}
     >
-      <Link href="/hotels">
+      <Link href="/hotels" style={{ color: '#2563eb', fontWeight: 600 }}>
         Back to Hotels
       </Link>
 
-      <h1
-        style={{
-          fontSize: '34px',
-          fontWeight: 700,
-        }}
-      >
+      <h1 style={{ fontSize: '32px', fontWeight: 700, marginTop: '12px' }}>
         Hotel Moderator Dashboard
       </h1>
 
-      <p style={{ color: '#64748b' }}>
-        Manage your assigned hotel, rooms,
-        availability, policies and reservations.
-      </p>
+      <section style={card}>
+        <h2 style={{ marginTop: 0 }}>Your hotels</h2>
 
-      <section style={cardStyle}>
-        <h2>Open Your Assigned Hotel</h2>
-
-        <form
-          onSubmit={loadHotel}
-          style={{
-            display: 'grid',
-            gap: '12px',
-          }}
-        >
-          <label>
-            Hotel ID
-
-            <input
-              value={hotelId}
-              onChange={(event) =>
-                setHotelId(event.target.value)
-              }
-              placeholder="Enter assigned hotel ID"
-              style={inputStyle}
-              required
+        {hotels.length === 0 ? (
+          <p>You don&apos;t manage any hotels yet. Ask an admin to assign one to your account.</p>
+        ) : (
+          <label style={{ display: 'grid', gap: '6px', minWidth: '320px', maxWidth: '520px' }}>
+            Managing
+            <select
+              style={input}
+              value={selectedId}
+              onChange={(e) => chooseHotel(e.target.value)}
               disabled={busy}
-            />
+            >
+              {hotels.map((h) => (
+                <option key={h._id} value={h._id}>
+                  {h.name} ({h.city})
+                </option>
+              ))}
+            </select>
           </label>
-
-          <button
-            type="submit"
-            disabled={busy}
-            style={buttonStyle}
-          >
-            Load Hotel
-          </button>
-        </form>
-
-        {hotel && (
-          <p style={{ color: '#15803d' }}>
-            Managing: {hotel.name}
-          </p>
         )}
-
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => {
-            setHotel(null);
-            setHotelId('');
-            setRooms([]);
-            setReservations([]);
-            setAvailability([]);
-            setRoomId('');
-            setAvailabilityId('');
-            setEditingRoom('');
-            setRoomForm(emptyRoom);
-            setError('');
-            setSuccess('');
-            setProfile({
-              name: '',
-              city: '',
-              country: '',
-              description: '',
-            });
-            setPolicies({
-              checkInTime: '15:00',
-              checkOutTime: '12:00',
-              cancellationPolicy: '',
-            });
-            setTab('profile');
-          }}
-          style={{
-            ...buttonStyle,
-            background: '#475569',
-            marginTop: '12px',
-          }}
-        >
-          New Hotel
-        </button>
       </section>
 
-      {error && (
+      {message && (
         <p
-          role="alert"
+          role={message.type === 'error' ? 'alert' : 'status'}
           style={{
-            background: '#fee2e2',
-            color: '#991b1b',
-            padding: '16px',
+            background: message.type === 'error' ? '#fee2e2' : '#dcfce7',
+            color: message.type === 'error' ? '#991b1b' : '#166534',
+            padding: '12px',
             borderRadius: '8px',
           }}
         >
-          {error}
+          {message.text}
         </p>
       )}
 
-      {success && (
-        <p
-          role="status"
-          style={{
-            background: '#dcfce7',
-            color: '#166534',
-            padding: '16px',
-            borderRadius: '8px',
-          }}
-        >
-          {success}
-        </p>
-      )}
+      <nav style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginBottom: '24px' }}>
+        {tabs.map((item) => {
+          const needsHotel = item.id !== 'profile';
+          const disabled = busy || ((needsHotel || item.id === 'profile') && !hotel);
 
-      {busy && (
-        <p role="status">Processing request...</p>
-      )}
-
-      <nav
-        style={{
-          display: 'flex',
-          gap: '10px',
-          flexWrap: 'wrap',
-          marginBottom: '24px',
-        }}
-      >
-        {tabs.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            disabled={
-              busy ||
-              (!hotel && item.id !== 'profile')
-            }
-            onClick={() => {
-              setTab(item.id);
-              setError('');
-              setSuccess('');
-            }}
-            style={{
-              ...buttonStyle,
-              background:
-                tab === item.id
-                  ? '#2563eb'
-                  : '#64748b',
-            }}
-          >
-            {item.label}
-          </button>
-        ))}
+          return (
+            <button
+              key={item.id}
+              type="button"
+              disabled={disabled}
+              onClick={() => {
+                setTab(item.id);
+                setMessage(null);
+              }}
+              style={{
+                ...button,
+                background: tab === item.id ? '#2563eb' : '#64748b',
+                opacity: disabled ? 0.5 : 1,
+              }}
+            >
+              {item.label}
+            </button>
+          );
+        })}
       </nav>
 
-      {tab === 'profile' && (
-        <section style={cardStyle}>
-          <h2>
-            {hotel
-              ? 'Edit Hotel Profile'
-              : 'Create Hotel Profile'}
-          </h2>
+      {hotel && tab === 'profile' && (
+        <section style={card}>
+          <h2 style={{ marginTop: 0 }}>Edit hotel profile</h2>
 
-          <form
-            onSubmit={saveProfile}
-            style={{
-              display: 'grid',
-              gap: '16px',
-            }}
-          >
-            <label>
+          <form onSubmit={saveProfile} style={{ display: 'grid', gap: '14px', maxWidth: '520px' }}>
+            <label style={{ display: 'grid', gap: '6px' }}>
               Hotel name
-
               <input
+                style={input}
                 value={profile.name}
-                onChange={(event) =>
-                  setProfile({
-                    ...profile,
-                    name: event.target.value,
-                  })
-                }
+                onChange={(e) => setProfile({ ...profile, name: e.target.value })}
                 minLength={2}
                 required
-                style={inputStyle}
               />
             </label>
-
-            <label>
+            <label style={{ display: 'grid', gap: '6px' }}>
               City
-
               <input
+                style={input}
                 value={profile.city}
-                onChange={(event) =>
-                  setProfile({
-                    ...profile,
-                    city: event.target.value,
-                  })
-                }
+                onChange={(e) => setProfile({ ...profile, city: e.target.value })}
                 required
-                style={inputStyle}
               />
             </label>
-
-            <label>
+            <label style={{ display: 'grid', gap: '6px' }}>
               Country
-
               <input
+                style={input}
                 value={profile.country}
-                onChange={(event) =>
-                  setProfile({
-                    ...profile,
-                    country: event.target.value,
-                  })
-                }
+                onChange={(e) => setProfile({ ...profile, country: e.target.value })}
                 required
-                style={inputStyle}
               />
             </label>
-
-            <label>
-              Description
-
+            <label style={{ display: 'grid', gap: '6px' }}>
+              Address
+              <input
+                style={input}
+                value={profile.address}
+                placeholder="Street and number"
+                onChange={(e) => setProfile({ ...profile, address: e.target.value })}
+              />
+            </label>
+            <label style={{ display: 'grid', gap: '6px' }}>
+              Star class
+              <select
+                style={input}
+                value={profile.starClass}
+                onChange={(e) => setProfile({ ...profile, starClass: e.target.value })}
+              >
+                <option value="">Not set</option>
+                {STAR_OPTIONS.map((star) => (
+                  <option key={star} value={star}>
+                    {star} star{star > 1 ? 's' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label style={{ display: 'grid', gap: '6px' }}>
+              Amenities
+              <input
+                style={input}
+                value={profile.amenities}
+                placeholder="Pool, Wi-Fi, Parking"
+                onChange={(e) => setProfile({ ...profile, amenities: e.target.value })}
+              />
+              <span style={{ fontSize: '13px', color: '#64748b' }}>Separate with commas.</span>
+            </label>
+            <label style={{ display: 'grid', gap: '6px' }}>
+              Photo links
               <textarea
+                style={input}
+                rows={3}
+                value={profile.photos}
+                placeholder={'https://example.com/lobby.jpg'}
+                onChange={(e) => setProfile({ ...profile, photos: e.target.value })}
+              />
+              <span style={{ fontSize: '13px', color: '#64748b' }}>One link per line.</span>
+            </label>
+            <label style={{ display: 'grid', gap: '6px' }}>
+              Description
+              <textarea
+                style={input}
+                rows={4}
                 value={profile.description}
-                onChange={(event) =>
-                  setProfile({
-                    ...profile,
-                    description: event.target.value,
-                  })
-                }
-                rows={5}
-                style={inputStyle}
+                onChange={(e) => setProfile({ ...profile, description: e.target.value })}
               />
             </label>
-
-            <button
-              type="submit"
-              disabled={busy}
-              style={buttonStyle}
-            >
-              Save Hotel Profile
-            </button>
+            <div>
+              <button type="submit" disabled={busy} style={button}>
+                Save profile
+              </button>
+            </div>
           </form>
         </section>
       )}
 
-      {hotel && tab === 'rooms' && (
-        <section style={cardStyle}>
-          <h2>Room Management</h2>
-
-          <p>
-            Leave room ID empty to create a room.
-            Enter an existing room ID to update it.
-          </p>
-
-          <form
-            onSubmit={saveRoom}
-            style={{
-              display: 'grid',
-              gap: '16px',
-            }}
-          >
-            <label>
-              Existing room ID (optional)
-
-              <input
-                value={editingRoom}
-                onChange={(event) =>
-                  setEditingRoom(event.target.value)
-                }
-                style={inputStyle}
-              />
-            </label>
-
-            <label>
-              Room name
-
-              <input
-                value={roomForm.name}
-                onChange={(event) =>
-                  setRoomForm({
-                    ...roomForm,
-                    name: event.target.value,
-                  })
-                }
-                required
-                style={inputStyle}
-              />
-            </label>
-
-            <label>
-              Capacity
-
-              <input
-                type="number"
-                min={1}
-                step={1}
-                value={roomForm.capacity}
-                onChange={(event) =>
-                  setRoomForm({
-                    ...roomForm,
-                    capacity: Number(event.target.value),
-                  })
-                }
-                required
-                style={inputStyle}
-              />
-            </label>
-
-            <label>
-              Price per night
-
-              <input
-                type="number"
-                min={0}
-                step="0.01"
-                value={roomForm.pricePerNight}
-                onChange={(event) =>
-                  setRoomForm({
-                    ...roomForm,
-                    pricePerNight: Number(
-                      event.target.value,
-                    ),
-                  })
-                }
-                required
-                style={inputStyle}
-              />
-            </label>
-
-            <label>
-              Total room units
-
-              <input
-                type="number"
-                min={0}
-                step={1}
-                value={roomForm.totalUnits}
-                onChange={(event) =>
-                  setRoomForm({
-                    ...roomForm,
-                    totalUnits: Number(
-                      event.target.value,
-                    ),
-                  })
-                }
-                required
-                style={inputStyle}
-              />
-            </label>
-
-            <button
-              type="submit"
-              disabled={busy}
-              style={buttonStyle}
-            >
-              {editingRoom
-                ? 'Update Room'
-                : 'Create Room'}
-            </button>
-
-            {editingRoom && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  deleteRoom(editingRoom)
-                }
-                style={{
-                  ...buttonStyle,
-                  background: '#dc2626',
-                }}
-              >
-                Delete Room
-              </button>
-            )}
-          </form>
-
-          <h3>Rooms saved in this session</h3>
-
-          {rooms.length === 0 && (
-            <p>No rooms saved in this session.</p>
-          )}
-
-          {rooms.map((room) => (
-            <article
-              key={room._id}
-              style={cardStyle}
-            >
-              <h3>{room.name}</h3>
-
-              <p>Room ID: {room._id}</p>
-
-              <p>Capacity: {room.capacity}</p>
-
-              <p>
-                Price per night: {room.pricePerNight}
-              </p>
-
-              <p>Total units: {room.totalUnits}</p>
-
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setEditingRoom(room._id);
-                  setRoomForm({
-                    name: room.name,
-                    capacity: room.capacity,
-                    pricePerNight: room.pricePerNight,
-                    totalUnits: room.totalUnits,
-                  });
-                }}
-                style={buttonStyle}
-              >
-                Edit
-              </button>
-
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => deleteRoom(room._id)}
-                style={{
-                  ...buttonStyle,
-                  background: '#dc2626',
-                  marginLeft: '12px',
-                }}
-              >
-                Delete
-              </button>
-            </article>
-          ))}
-        </section>
-      )}
-
-      {hotel && tab === 'availability' && (
-        <section style={cardStyle}>
-          <h2>Room Availability Management</h2>
-
-          <form
-            onSubmit={saveAvailability}
-            style={{
-              display: 'grid',
-              gap: '16px',
-            }}
-          >
-            <label>
-              Room ID
-
-              <input
-                value={roomId}
-                onChange={(event) =>
-                  setRoomId(event.target.value)
-                }
-                required
-                style={inputStyle}
-              />
-            </label>
-
-            <label>
-              Availability ID (optional for creation)
-
-              <input
-                value={availabilityId}
-                onChange={(event) =>
-                  setAvailabilityId(
-                    event.target.value,
-                  )
-                }
-                style={inputStyle}
-              />
-            </label>
-
-            <label>
-              Start date
-
-              <input
-                type="date"
-                value={startDate}
-                onChange={(event) =>
-                  setStartDate(event.target.value)
-                }
-                required
-                style={inputStyle}
-              />
-            </label>
-
-            <label>
-              End date
-
-              <input
-                type="date"
-                value={endDate}
-                onChange={(event) =>
-                  setEndDate(event.target.value)
-                }
-                required
-                style={inputStyle}
-              />
-            </label>
-
-            <button
-              type="submit"
-              disabled={busy}
-              style={buttonStyle}
-            >
-              {availabilityId
-                ? 'Update Availability'
-                : 'Create Availability'}
-            </button>
-
-            <button
-              type="button"
-              disabled={busy}
-              onClick={deleteAvailability}
-              style={{
-                ...buttonStyle,
-                background: '#dc2626',
-              }}
-            >
-              Delete Availability
-            </button>
-
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => setAvailabilityId('')}
-              style={{
-                ...buttonStyle,
-                background: '#475569',
-              }}
-            >
-              New Availability Record
-            </button>
-
-            <button
-              type="button"
-              disabled={busy}
-              onClick={loadRooms}
-              style={buttonStyle}
-            >
-              View Hotel Availability
-            </button>
-          </form>
-
-          <h3>Availability Overview</h3>
-
-          {availability.length === 0 && (
-            <p>No availability results displayed.</p>
-          )}
-
-          {availability.map((room) => (
-            <article
-              key={room.roomId}
-              style={cardStyle}
-            >
-              <h3>{room.roomName}</h3>
-
-              <p>Room ID: {room.roomId}</p>
-
-              <strong>{room.status}</strong>
-
-              <p>
-                Reservation reference:{' '}
-                {room.reservationReference || 'None'}
-              </p>
-
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setRoomId(room.roomId);
-                  setAvailabilityId('');
-                }}
-                style={buttonStyle}
-              >
-                Select Room
-              </button>
-            </article>
-          ))}
-        </section>
-      )}
+      {hotel && tab === 'rooms' && <RoomsPanel key={hotel._id} hotelId={hotel._id} />}
 
       {hotel && tab === 'policies' && (
-        <section style={cardStyle}>
-          <h2>Hotel Policies</h2>
+        <section style={card}>
+          <h2 style={{ marginTop: 0 }}>Hotel policies</h2>
 
-          <form
-            onSubmit={savePolicies}
-            style={{
-              display: 'grid',
-              gap: '16px',
-            }}
-          >
-            <label>
+          <form onSubmit={savePolicies} style={{ display: 'grid', gap: '14px', maxWidth: '620px' }}>
+            <label style={{ display: 'grid', gap: '6px' }}>
               Check-in time
-
               <input
                 type="time"
+                style={input}
                 value={policies.checkInTime}
-                onChange={(event) =>
-                  setPolicies({
-                    ...policies,
-                    checkInTime: event.target.value,
-                  })
-                }
+                onChange={(e) => setPolicies({ ...policies, checkInTime: e.target.value })}
                 required
-                style={inputStyle}
               />
             </label>
-
-            <label>
+            <label style={{ display: 'grid', gap: '6px' }}>
               Check-out time
-
               <input
                 type="time"
+                style={input}
                 value={policies.checkOutTime}
-                onChange={(event) =>
-                  setPolicies({
-                    ...policies,
-                    checkOutTime: event.target.value,
-                  })
-                }
+                onChange={(e) => setPolicies({ ...policies, checkOutTime: e.target.value })}
                 required
-                style={inputStyle}
               />
             </label>
-
-            <label>
-              Cancellation policy
-
+            <label style={{ display: 'grid', gap: '6px' }}>
+              Cancellation policy (shown to guests)
               <textarea
+                style={input}
+                rows={4}
                 value={policies.cancellationPolicy}
-                onChange={(event) =>
-                  setPolicies({
-                    ...policies,
-                    cancellationPolicy:
-                      event.target.value,
-                  })
+                onChange={(e) =>
+                  setPolicies({ ...policies, cancellationPolicy: e.target.value })
                 }
-                rows={6}
-                style={inputStyle}
               />
             </label>
 
-            <button
-              type="submit"
-              disabled={busy}
-              style={buttonStyle}
-            >
-              Save Policies
-            </button>
+            <div>
+              <h3 style={{ margin: '8px 0 4px' }}>Refund tiers</h3>
+              <p style={{ margin: '0 0 12px', color: '#64748b', fontSize: '14px' }}>
+                Refund by days left before check-in. The largest threshold the days left reach applies.
+                With no tiers, cancellations are refunded 0%.
+              </p>
+
+              {tiers.map((row, index) => (
+                <div
+                  key={index}
+                  style={{ display: 'flex', gap: '10px', alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: '10px' }}
+                >
+                  <label style={{ display: 'grid', gap: '6px' }}>
+                    Days before check-in
+                    <input
+                      type="number"
+                      min={0}
+                      step={1}
+                      style={{ ...input, width: '170px', height: '42px' }}
+                      value={row.days}
+                      onChange={(e) =>
+                        setTiers(tiers.map((t, i) => (i === index ? { ...t, days: e.target.value } : t)))
+                      }
+                      required
+                    />
+                  </label>
+                  <label style={{ display: 'grid', gap: '6px' }}>
+                    Refund (%)
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step={1}
+                      style={{ ...input, width: '130px', height: '42px' }}
+                      value={row.refund}
+                      onChange={(e) =>
+                        setTiers(tiers.map((t, i) => (i === index ? { ...t, refund: e.target.value } : t)))
+                      }
+                      required
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    style={{ ...rowButton, background: '#dc2626' }}
+                    onClick={() => setTiers(tiers.filter((_, i) => i !== index))}
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+
+              <button
+                type="button"
+                style={{ ...button, background: '#475569' }}
+                onClick={() => setTiers([...tiers, { days: '', refund: '' }])}
+              >
+                + Add tier
+              </button>
+            </div>
+
+            <div>
+              <button type="submit" disabled={busy} style={button}>
+                Save policies
+              </button>
+            </div>
           </form>
         </section>
       )}
 
       {hotel && tab === 'reservations' && (
-        <section style={cardStyle}>
-          <h2>Hotel Reservations</h2>
+        <section style={card}>
+          <h2 style={{ marginTop: 0 }}>Reservations</h2>
 
-          <p>
-            Total reservations: {reservations.length}
-          </p>
-
-          <p>
-            Confirmed:{' '}
-            {
-              reservations.filter(
-                (reservation) =>
-                  reservation.status.toLowerCase() ===
-                  'confirmed',
-              ).length
-            }
-          </p>
-
-          <p>
-            Pending:{' '}
-            {
-              reservations.filter(
-                (reservation) =>
-                  reservation.status.toLowerCase() ===
-                  'pending',
-              ).length
-            }
-          </p>
-
-          <label>
-            Filter reservations
-
-            <select
-              value={reservationFilter}
-              onChange={(event) =>
-                setReservationFilter(event.target.value)
-              }
-              style={inputStyle}
-            >
-              <option value="all">All reservations</option>
-              <option value="confirmed">Confirmed</option>
-              <option value="pending">Pending</option>
-              <option value="cancelled">Cancelled</option>
-            </select>
-          </label>
-
-          <button
-            type="button"
-            disabled={busy}
-            onClick={loadReservations}
-            style={{
-              ...buttonStyle,
-              marginTop: '16px',
-            }}
-          >
-            Refresh Reservations
+          <button type="button" onClick={loadReservations} disabled={busy} style={button}>
+            Refresh reservations
           </button>
 
-          {filteredReservations.length === 0 && (
-            <p>No matching reservations.</p>
-          )}
-
-          <div
-            style={{
-              overflowX: 'auto',
-              marginTop: '24px',
-            }}
-          >
-            <table
-              style={{
-                width: '100%',
-                borderCollapse: 'collapse',
-                textAlign: 'left',
-              }}
-            >
-              <thead>
-                <tr>
-                  {[
-                    'Reference',
-                    'Check-in',
-                    'Check-out',
-                    'Guests',
-                    'Total',
-                    'Status',
-                  ].map((heading) => (
-                    <th
-                      key={heading}
-                      style={{
-                        padding: '12px',
-                        background: '#f1f5f9',
-                      }}
-                    >
-                      {heading}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-
-              <tbody>
-                {filteredReservations.map(
-                  (reservation) => (
-                    <tr key={reservation._id}>
-                      <td style={{ padding: '12px' }}>
-                        {reservation.bookingReference}
+          {reservations.length === 0 ? (
+            <p>No reservations loaded.</p>
+          ) : (
+            <div style={{ overflowX: 'auto', marginTop: '16px' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+                <thead>
+                  <tr>
+                    {['Reference', 'Check-in', 'Check-out', 'Guests', 'Total', 'Status'].map((h) => (
+                      <th key={h} style={{ padding: '10px', background: '#f1f5f9' }}>
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {reservations.map((r) => (
+                    <tr key={r._id} style={{ borderTop: '1px solid #e2e8f0' }}>
+                      <td style={{ padding: '10px' }}>{r.bookingReference}</td>
+                      <td style={{ padding: '10px' }}>
+                        {new Date(r.checkInDate).toLocaleDateString('en-GB', { timeZone: 'UTC' })}
                       </td>
-
-                      <td style={{ padding: '12px' }}>
-                        {new Date(
-                          reservation.checkInDate,
-                        ).toLocaleDateString('en-GB', {
-                          timeZone: 'UTC',
-                        })}
+                      <td style={{ padding: '10px' }}>
+                        {new Date(r.checkOutDate).toLocaleDateString('en-GB', { timeZone: 'UTC' })}
                       </td>
-
-                      <td style={{ padding: '12px' }}>
-                        {new Date(
-                          reservation.checkOutDate,
-                        ).toLocaleDateString('en-GB', {
-                          timeZone: 'UTC',
-                        })}
-                      </td>
-
-                      <td style={{ padding: '12px' }}>
-                        {reservation.guests}
-                      </td>
-
-                      <td style={{ padding: '12px' }}>
-                        {reservation.totalPrice}
-                      </td>
-
-                      <td
-                        style={{
-                          padding: '12px',
-                          fontWeight: 600,
-                          textTransform: 'capitalize',
-                        }}
-                      >
-                        {reservation.status}
-                      </td>
+                      <td style={{ padding: '10px' }}>{r.guests}</td>
+                      <td style={{ padding: '10px' }}>{Number(r.totalPrice).toFixed(2)} EGP</td>
+                      <td style={{ padding: '10px', textTransform: 'capitalize' }}>{r.status}</td>
                     </tr>
-                  ),
-                )}
-              </tbody>
-            </table>
-          </div>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
       )}
     </main>
@@ -1383,7 +620,7 @@ function ModeratorAccess() {
   if (role !== 'hotelmoderator') {
     return (
       <main style={{ maxWidth: '800px', margin: '32px auto', padding: '20px' }}>
-        <section style={cardStyle}>
+        <section style={card}>
           <h1>Access denied</h1>
           <p>Only hotel moderators can access this dashboard.</p>
           <Link href="/hotels">Back to Hotels</Link>
@@ -1392,7 +629,10 @@ function ModeratorAccess() {
     );
   }
 
-  return <HotelModeratorContent key={user.id} />;
+  const assignedHotelId =
+    (user as unknown as { assignedHotelId?: string | null }).assignedHotelId || undefined;
+
+  return <ModeratorDashboard key={user.id} assignedHotelId={assignedHotelId} />;
 }
 
 export default function HotelModeratorPage() {

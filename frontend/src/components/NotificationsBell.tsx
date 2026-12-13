@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '@/lib/api';
+import styles from './navbar.module.css';
 
 type AppNotification = {
   _id: string;
@@ -18,11 +19,23 @@ type NotificationList = {
   limit: number;
 };
 
+function formatDate(value?: string) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleString(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+}
+
 export default function NotificationsBell() {
   const [open, setOpen] = useState(false);
   const [count, setCount] = useState(0);
   const [items, setItems] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
+  const wrapperRef = useRef<HTMLDivElement>(null);
 
   const loadCount = useCallback(() => {
     apiFetch<{ count: number }>('/notifications/unread-count')
@@ -32,9 +45,13 @@ export default function NotificationsBell() {
 
   const loadList = useCallback(() => {
     setLoading(true);
+    setError(false);
     apiFetch<NotificationList>('/notifications?limit=10')
       .then((data) => setItems(data.notifications))
-      .catch(() => setItems([]))
+      .catch(() => {
+        setItems([]);
+        setError(true);
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -43,6 +60,28 @@ export default function NotificationsBell() {
     const timer = setInterval(loadCount, 30000);
     return () => clearInterval(timer);
   }, [loadCount]);
+
+  // Close the dropdown on outside click or Escape.
+  useEffect(() => {
+    if (!open) return;
+
+    function handlePointerDown(event: MouseEvent) {
+      if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') setOpen(false);
+    }
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
 
   function toggle() {
     const next = !open;
@@ -63,8 +102,15 @@ export default function NotificationsBell() {
   }
 
   return (
-    <div className="relative">
-      <button onClick={toggle} className="relative hover:underline" aria-label="Notifications">
+    <div ref={wrapperRef} className={styles.notificationWrapper}>
+      <button
+        type="button"
+        onClick={toggle}
+        className="relative hover:underline"
+        aria-label="Notifications"
+        aria-haspopup="true"
+        aria-expanded={open}
+      >
         Notifications
         {count > 0 && (
           <span className="ml-1 rounded-full bg-red-600 px-2 text-xs text-white">
@@ -74,34 +120,53 @@ export default function NotificationsBell() {
       </button>
 
       {open && (
-        <div className="absolute right-0 z-10 mt-2 w-80 border bg-black p-3 space-y-2 text-sm">
-          <div className="flex justify-between items-center">
-            <p className="font-semibold">Notifications</p>
+        <div className={styles.notificationDropdown} role="region" aria-label="Notifications">
+          <div className={styles.notificationHeader}>
+            <h3>Notifications</h3>
             {count > 0 && (
-              <button onClick={markAllRead} className="underline">
+              <button type="button" onClick={markAllRead} className={styles.markAllButton}>
                 Mark all as read
               </button>
             )}
           </div>
 
-          {loading && <p>Loading...</p>}
-          {!loading && items.length === 0 && (
-            <p className="text-gray-400">No notifications.</p>
+          {loading && <p className={styles.notificationEmpty}>Loading...</p>}
+
+          {!loading && error && (
+            <p className={styles.notificationError}>Could not load notifications. Try again.</p>
           )}
 
-          <ul className="space-y-2 max-h-80 overflow-y-auto">
-            {items.map((n) => (
-              <li key={n._id} className={`border p-2 ${n.isRead ? 'opacity-60' : ''}`}>
-                <p className="font-semibold">{n.title}</p>
-                <p>{n.message}</p>
-                {!n.isRead && (
-                  <button onClick={() => markRead(n._id)} className="underline text-xs">
-                    Mark as read
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
+          {!loading && !error && items.length === 0 && (
+            <p className={styles.notificationEmpty}>You have no notifications yet.</p>
+          )}
+
+          {!loading && items.length > 0 && (
+            <ul className={styles.notificationList}>
+              {items.map((n) => (
+                <li
+                  key={n._id}
+                  className={`${styles.notificationItem} ${
+                    n.isRead ? '' : styles.unreadNotification
+                  }`}
+                >
+                  <span className={styles.notificationTitle}>{n.title}</span>
+                  <span className={styles.notificationMessage}>{n.message}</span>
+                  {n.createdAt && (
+                    <span className={styles.notificationDate}>{formatDate(n.createdAt)}</span>
+                  )}
+                  {!n.isRead && (
+                    <button
+                      type="button"
+                      onClick={() => markRead(n._id)}
+                      className={styles.markAllButton}
+                    >
+                      Mark as read
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
     </div>

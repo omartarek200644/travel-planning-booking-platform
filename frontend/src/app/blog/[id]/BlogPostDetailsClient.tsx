@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useEffect, useState } from 'react';
@@ -16,6 +15,7 @@ import {
 } from '../../../lib/blog-api';
 
 import { useAuth } from '../../../lib/auth-context';
+import ReportButton from './ReportButton';
 
 interface BlogPostDetailsClientProps {
   initialPost: BlogPost;
@@ -370,6 +370,10 @@ export default function BlogPostDetailsClient({
               Edit Post
             </Link>
           )}
+
+          {!isAuthor && (
+            <ReportButton targetType="POST" targetId={post._id} />
+          )}
         </div>
       </article>
 
@@ -607,6 +611,15 @@ export default function BlogPostDetailsClient({
                     >
                       Delete
                     </button>
+                  </div>
+                )}
+
+                {!isCommentOwner && (
+                  <div style={{ marginTop: '12px' }}>
+                    <ReportButton
+                      targetType="COMMENT"
+                      targetId={comment._id}
+                    />
                   </div>
                 )}
               </div>

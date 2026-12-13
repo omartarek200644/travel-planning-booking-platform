@@ -26,20 +26,19 @@ import { SearchFlightsDto } from './dto/search-flights.dto';
 export class FlightsController {
   constructor(private readonly flightsService: FlightsService) {}
 
-    @Get('search')
+  @Get('search')
   searchFlights(@Query() dto: SearchFlightsDto) {
     return this.flightsService.searchFlights(dto);
   }
-  @Get('airline/my-flights')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.AIRLINE_MODERATOR)
-getAirlineFlights(
-  @CurrentUser('assignedAirlineId') assignedAirlineId: string | undefined,
-) {
-  return this.flightsService.getAirlineFlights(assignedAirlineId);
-}
-  
 
+  @Get('airline/my-flights')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.AIRLINE_MODERATOR)
+  getAirlineFlights(
+    @CurrentUser('assignedAirlineId') assignedAirlineId: string | undefined,
+  ) {
+    return this.flightsService.getAirlineFlights(assignedAirlineId);
+  }
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -47,56 +46,54 @@ getAirlineFlights(
   create(
     @Body() dto: CreateFlightDto,
     @CurrentUser('assignedAirlineId') assignedAirlineId: string | undefined,
-  )
-   {
+  ) {
     return this.flightsService.create(dto, assignedAirlineId);
   }
+
   @Post(':id/cabins')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.AIRLINE_MODERATOR)
-addCabin(
-  @Param('id') flightId: string,
-  @Body() dto: CreateCabinDto,
-  @CurrentUser('assignedAirlineId') assignedAirlineId: string | undefined,
-) {
-  return this.flightsService.addCabin(
-    flightId,
-    dto,
-    assignedAirlineId,
-  );
-  
-}
-@Patch(':id/cabins/:cabinId')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.AIRLINE_MODERATOR)
-updateCabin(
-  @Param('id') flightId: string,
-  @Param('cabinId') cabinId: string,
-  @Body() dto: UpdateCabinDto,
-  @CurrentUser('assignedAirlineId') assignedAirlineId: string | undefined,
-) {
-  return this.flightsService.updateCabin(
-    flightId,
-    cabinId,
-    dto,
-    assignedAirlineId,
-  );
-  
-}
-@Patch(':id')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.AIRLINE_MODERATOR)
-updateFlight(
-  @Param('id') flightId: string,
-  @Body() dto: UpdateFlightDto,
-  @CurrentUser('assignedAirlineId') assignedAirlineId: string | undefined,
-) {
-  return this.flightsService.updateFlight(
-    flightId,
-    dto,
-    assignedAirlineId,
-  );
-}
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.AIRLINE_MODERATOR)
+  addCabin(
+    @Param('id') flightId: string,
+    @Body() dto: CreateCabinDto,
+    @CurrentUser('assignedAirlineId') assignedAirlineId: string | undefined,
+  ) {
+    return this.flightsService.addCabin(flightId, dto, assignedAirlineId);
+  }
+
+  // Cabins are identified by class name (e.g. "Economy"), since they have no _id.
+  @Patch(':id/cabins/:cabinClass')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.AIRLINE_MODERATOR)
+  updateCabin(
+    @Param('id') flightId: string,
+    @Param('cabinClass') cabinClass: string,
+    @Body() dto: UpdateCabinDto,
+    @CurrentUser('assignedAirlineId') assignedAirlineId: string | undefined,
+  ) {
+    return this.flightsService.updateCabin(
+      flightId,
+      cabinClass,
+      dto,
+      assignedAirlineId,
+    );
+  }
+
+  @Patch(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.AIRLINE_MODERATOR)
+  updateFlight(
+    @Param('id') flightId: string,
+    @Body() dto: UpdateFlightDto,
+    @CurrentUser('assignedAirlineId') assignedAirlineId: string | undefined,
+  ) {
+    return this.flightsService.updateFlight(
+      flightId,
+      dto,
+      assignedAirlineId,
+    );
+  }
+
   @Post(':id/cancel')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.AIRLINE_MODERATOR)
@@ -106,7 +103,8 @@ updateFlight(
   ) {
     return this.flightsService.cancelFlight(id, assignedAirlineId);
   }
-    @Get(':id/bookings')
+
+  @Get(':id/bookings')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.AIRLINE_MODERATOR)
   getFlightBookings(
@@ -125,7 +123,8 @@ updateFlight(
   ) {
     return this.flightsService.exportPassengers(id, assignedAirlineId);
   }
-    @Get(':id')
+
+  @Get(':id')
   getFlightDetails(@Param('id') id: string) {
     return this.flightsService.getFlightDetails(id);
   }

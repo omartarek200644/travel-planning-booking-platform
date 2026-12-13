@@ -1,6 +1,8 @@
 import { Injectable, UnauthorizedException, ConflictException, BadRequestException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
+import { InjectConnection } from '@nestjs/mongoose';
+import { Connection } from 'mongoose';
 import type { Request, Response } from 'express';
 import * as crypto from 'crypto';
 import { UsersService } from '../users/users.service';
@@ -24,6 +26,7 @@ export class AuthService {
     private usersService: UsersService,
     private jwtService: JwtService,
     private configService: ConfigService,
+    @InjectConnection() private connection: Connection,
   ) {}
 
   async register(registerDto: RegisterDto, res: Response): Promise<AuthResponseDto> {
@@ -120,6 +123,7 @@ export class AuthService {
 
   async getProfile(userId: string): Promise<UserResponseDto> {
     const user = await this.usersService.findByIdOrThrow(userId);
+    await this.resolveAssignedHotel(user);
     return this.mapUserToResponse(user);
   }
 
@@ -134,7 +138,26 @@ export class AuthService {
     clearAuthCookies(res);
   }
 
+  // Finds the hotel this hotel moderator manages (the hotel whose moderatorId is their account)
+  // and saves it on the user, so the moderator never has to enter a hotel ID.
+  private async resolveAssignedHotel(user: UserDocument): Promise<void> {
+    if (user.role !== UserRole.HOTEL_MODERATOR || user.assignedHotelId) {
+      return;
+    }
+
+    const hotel = await this.connection
+      .collection('hotels')
+      .findOne({ moderatorId: user._id }, { projection: { _id: 1 } });
+
+    if (hotel) {
+      user.assignedHotelId = hotel._id;
+      await user.save();
+    }
+  }
+
   private async generateAuthResponse(user: UserDocument, res: Response): Promise<AuthResponseDto> {
+    await this.resolveAssignedHotel(user);
+
     const accessToken = this.generateAccessToken(user);
     const refreshToken = this.generateRefreshToken(user);
 
@@ -177,7 +200,8 @@ export class AuthService {
   }
 
   private mapUserToResponse(user: UserDocument): UserResponseDto {
-    return {
+    // Built as a variable first so the extra hotel field is not rejected by the DTO type.
+    const response = {
       id: user._id.toString(),
       email: user.email,
       firstName: user.firstName,
@@ -185,6 +209,8 @@ export class AuthService {
       role: user.role,
       fullName: `${user.firstName} ${user.lastName}`,
       assignedAirlineId: user.assignedAirlineId?.toString(),
+      assignedHotelId: user.assignedHotelId?.toString(),
     };
+    return response;
   }
 }

@@ -15,7 +15,10 @@ export class Airline {
   @Prop({ required: true })
   logoUrl!: string;
 
-  @Prop({ required: false, min: 0 })
+  @Prop({ type: Boolean, default: true, index: true })
+isActive!: boolean;
+
+@Prop({ required: false, min: 0 })
 pricePerExtraBag!: number;
 
 @Prop({ required: false, min: 0 })

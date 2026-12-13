@@ -3,6 +3,19 @@ import { HydratedDocument, Types } from 'mongoose';
 
 export type HotelBookingDocument = HydratedDocument<HotelBooking>;
 
+// HTL-16: the people in one room unit. Children's ages are 0-17.
+@Schema({ _id: false })
+export class RoomOccupancy {
+  @Prop({ required: true, min: 1 })
+  adults: number;
+
+  @Prop({ type: [Number], default: [] })
+  childrenAges: number[];
+}
+
+export const RoomOccupancySchema =
+  SchemaFactory.createForClass(RoomOccupancy);
+
 @Schema({ _id: false })
 export class BookedRoom {
   @Prop({ type: Types.ObjectId, ref: 'Room', required: true })
@@ -13,6 +26,10 @@ export class BookedRoom {
 
   @Prop({ required: true, min: 0 })
   pricePerNight: number;
+
+  // One entry per room unit booked (length equals quantity).
+  @Prop({ type: [RoomOccupancySchema], default: [] })
+  occupancy: RoomOccupancy[];
 }
 
 export const BookedRoomSchema =

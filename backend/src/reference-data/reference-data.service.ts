@@ -1,4 +1,3 @@
-
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
@@ -6,6 +5,8 @@ import { Country } from './schemas/country.schema';
 import { City } from './schemas/city.schema';
 import { Airport } from './schemas/airport.schema';
 import { Currency } from './schemas/currency.schema';
+import { COUNTRIES } from './countries.data';
+import { CITIES } from './cities.data';
 
 @Injectable()
 export class ReferenceDataService implements OnApplicationBootstrap {
@@ -27,22 +28,8 @@ export class ReferenceDataService implements OnApplicationBootstrap {
   }
 
   private async seedReferenceData(): Promise<void> {
-    const countries = [
-      { code: 'EG', name: 'Egypt' },
-      { code: 'FR', name: 'France' },
-      { code: 'GB', name: 'United Kingdom' },
-      { code: 'US', name: 'United States' },
-      { code: 'AE', name: 'United Arab Emirates' },
-    ];
-
-    const cities = [
-      { name: 'Cairo', countryCode: 'EG' },
-      { name: 'Alexandria', countryCode: 'EG' },
-      { name: 'Paris', countryCode: 'FR' },
-      { name: 'London', countryCode: 'GB' },
-      { name: 'New York', countryCode: 'US' },
-      { name: 'Dubai', countryCode: 'AE' },
-    ];
+    const countries = COUNTRIES;
+    const cities = CITIES;
 
     const airports = [
       {

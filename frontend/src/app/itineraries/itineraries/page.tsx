@@ -1,254 +1,224 @@
-"use client";
+﻿'use client';
 
-import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { apiFetch, ApiError } from '@/lib/api';
 
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
-
-interface Itinerary {
-  _id: string;
+// Shape of one itinerary as returned by GET /api/itineraries.
+// MongoDB documents use _id; "id" is kept as a fallback in case the API ever maps it.
+type Itinerary = {
+  _id?: string;
+  id?: string;
   title: string;
-  country?: string;
-  destination?: string;
-  startDate?: string;
-  endDate?: string;
-  isPublic?: boolean;
-  updatedAt?: string;
-  days?: {
-    _id: string;
-    dayNumber: number;
-    city?: string;
-  }[];
+  country: string;
+  startDate: string;
+  isPublic: boolean;
+  days?: unknown[];
+};
+
+const cardStyle: React.CSSProperties = {
+  background: '#ffffff',
+  border: '1px solid #cbd5e1',
+  borderRadius: '12px',
+  padding: '1.25rem',
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '0.6rem',
+};
+
+const outlineButton: React.CSSProperties = {
+  display: 'block',
+  textAlign: 'center',
+  minHeight: '44px',
+  lineHeight: '44px',
+  border: '2px solid #1e3a8a',
+  borderRadius: '8px',
+  color: '#1e3a8a',
+  fontWeight: 600,
+  textDecoration: 'none',
+  background: 'transparent',
+  cursor: 'pointer',
+};
+
+const dangerButton: React.CSSProperties = {
+  minHeight: '44px',
+  border: 'none',
+  borderRadius: '8px',
+  background: '#b91c1c',
+  color: '#ffffff',
+  fontWeight: 600,
+  cursor: 'pointer',
+};
+
+function idOf(it: Itinerary): string {
+  // Read _id first, because that is what MongoDB returns.
+  return it._id ?? it.id ?? '';
+}
+
+function formatDate(value: string): string {
+  return new Date(value).toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
 }
 
 export default function ItinerariesPage() {
-  const [itineraries, setItineraries] = useState<Itinerary[]>([]);
+  const [items, setItems] = useState<Itinerary[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-
-  const loadItineraries = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError("");
-
-      const response = await fetch(`${API_URL}/api/itineraries`, {
-        method: "GET",
-        credentials: "include",
-      });
-
-      if (!response.ok) {
-        if (response.status === 401) {
-          throw new Error("Please log in to view your itineraries.");
-        }
-
-        throw new Error("Failed to load itineraries.");
-      }
-
-      const result = await response.json();
-
-      const data = Array.isArray(result)
-        ? result
-        : result.data ?? result.itineraries ?? [];
-
-      setItineraries(data);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Something went wrong."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
-    loadItineraries();
-  }, [loadItineraries]);
+    let cancelled = false;
 
-  async function deleteItinerary(itineraryId: string) {
-    const confirmed = window.confirm(
-      "Are you sure you want to delete this itinerary? This action cannot be undone."
-    );
+    (async () => {
+      try {
+        const data = await apiFetch<Itinerary[]>('/itineraries');
+        if (!cancelled) setItems(data);
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err instanceof ApiError && err.status === 401
+              ? 'Please log in to view your itineraries.'
+              : 'Failed to load itineraries.',
+          );
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
 
-    if (!confirmed) return;
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-    setDeletingId(itineraryId);
-    setError("");
+  async function handleDelete(it: Itinerary) {
+    const id = idOf(it);
+
+    if (!id) {
+      setError('This itinerary has no ID, so it cannot be deleted.');
+      return;
+    }
+
+    if (!window.confirm(`Delete "${it.title}"? This cannot be undone.`)) {
+      return;
+    }
+
+    setBusyId(id);
+    setError(null);
 
     try {
-      const response = await fetch(
-        `${API_URL}/api/itineraries/${itineraryId}`,
-        {
-          method: "DELETE",
-          credentials: "include",
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error(
-          (await response.text()) || "Failed to delete itinerary."
-        );
-      }
-
-      setItineraries((current) =>
-        current.filter((trip) => trip._id !== itineraryId)
-      );
+      await apiFetch(`/itineraries/${id}`, { method: 'DELETE' });
+      // Remove the card locally instead of reloading the whole list.
+      setItems((prev) => prev.filter((item) => idOf(item) !== id));
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Unable to delete itinerary."
+        err instanceof Error ? err.message : 'Failed to delete itinerary.',
       );
     } finally {
-      setDeletingId(null);
+      setBusyId(null);
     }
-  }
-
-  function formatDate(date?: string) {
-    if (!date) return "Not specified";
-
-    const parsedDate = new Date(date);
-
-    if (Number.isNaN(parsedDate.getTime())) {
-      return "Not specified";
-    }
-
-    return parsedDate.toLocaleDateString("en-GB", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
   }
 
   return (
-    <main className="min-h-screen bg-gray-50 px-6 py-10">
-      <div className="mx-auto max-w-6xl">
-        <header className="mb-10 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <p className="mb-2 text-sm font-semibold uppercase tracking-wider text-blue-600">
-              Travel Planner
-            </p>
+    <div className="container" style={{ padding: '2rem 1rem' }}>
+      <header
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '1rem',
+          marginBottom: '1.5rem',
+        }}
+      >
+        <h1 style={{ fontSize: '1.75rem', fontWeight: 700 }}>My itineraries</h1>
+        <Link
+          href="/itineraries/new"
+          style={{
+            ...outlineButton,
+            padding: '0 1.25rem',
+            background: '#1e3a8a',
+            color: '#ffffff',
+          }}
+        >
+          New itinerary
+        </Link>
+      </header>
 
-            <h1 className="text-3xl font-bold text-gray-900">
-              My Itineraries
-            </h1>
+      {error && (
+        <div
+          role="alert"
+          style={{
+            background: '#fef2f2',
+            border: '1px solid #b91c1c',
+            color: '#b91c1c',
+            borderRadius: '8px',
+            padding: '0.9rem 1rem',
+            marginBottom: '1.25rem',
+          }}
+        >
+          {error}
+        </div>
+      )}
 
-            <p className="mt-2 text-gray-600">
-              Plan your trips and organize your travel experiences.
-            </p>
-          </div>
+      {loading ? (
+        <p>Loading itineraries…</p>
+      ) : items.length === 0 ? (
+        <p>No itineraries yet. Create your first one with “New itinerary”.</p>
+      ) : (
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+            gap: '1.25rem',
+          }}
+        >
+          {items.map((it) => {
+            const id = idOf(it);
+            const isBusy = busyId === id;
 
-          <Link
-            href="/itineraries/new"
-            className="rounded-lg bg-blue-600 px-5 py-3 font-semibold text-white hover:bg-blue-700"
-          >
-            + Create Itinerary
-          </Link>
-        </header>
+            return (
+              <article key={id || it.title} style={cardStyle}>
+                <span
+                  style={{
+                    alignSelf: 'flex-start',
+                    fontSize: '0.8rem',
+                    fontWeight: 600,
+                    padding: '0.2rem 0.6rem',
+                    borderRadius: '999px',
+                    background: '#e0e7ff',
+                    color: '#1e3a8a',
+                  }}
+                >
+                  {it.isPublic ? 'Public' : 'Private'}
+                </span>
 
-        {!loading && error && itineraries.length === 0 && (
-          <div className="rounded-xl border border-red-200 bg-red-50 p-6">
-            <p className="font-semibold text-red-700">{error}</p>
+                <h2 style={{ fontSize: '1.2rem', fontWeight: 700 }}>{it.title}</h2>
+                <p>📍 {it.country}</p>
+                <p>📅 {formatDate(it.startDate)}</p>
+                <p>🗓️ {it.days?.length ?? 0} days</p>
 
-            <button
-              onClick={loadItineraries}
-              className="mt-4 rounded-lg bg-red-600 px-4 py-2 text-white hover:bg-red-700"
-            >
-              Try Again
-            </button>
-          </div>
-        )}
-
-        {!loading && error && itineraries.length > 0 && (
-          <div className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
-            {error}
-          </div>
-        )}
-
-        {loading && (
-          <div className="rounded-xl bg-white p-10 text-center shadow">
-            <p className="text-gray-600">
-              Loading your itineraries...
-            </p>
-          </div>
-        )}
-
-        {!loading && !error && itineraries.length === 0 && (
-          <div className="rounded-xl border border-dashed border-gray-300 bg-white px-6 py-16 text-center">
-            <div className="mb-4 text-5xl">✈️</div>
-
-            <h2 className="text-xl font-bold text-gray-900">
-              No itineraries yet
-            </h2>
-
-            <p className="mt-3 text-gray-500">
-              Start planning your next adventure!
-            </p>
-
-            <Link
-              href="/itineraries/new"
-              className="mt-6 inline-block rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white hover:bg-blue-700"
-            >
-              Create Your First Trip
-            </Link>
-          </div>
-        )}
-
-        {!loading && itineraries.length > 0 && (
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {itineraries.map((trip) => (
-              <article
-                key={trip._id}
-                className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm transition hover:shadow-md"
-              >
-                <div className="flex h-36 items-center justify-center bg-gradient-to-r from-blue-500 to-indigo-600">
-                  <span className="text-5xl">🌍</span>
-                </div>
-
-                <div className="p-5">
-                  <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
-                    {trip.isPublic ? "Public" : "Private"}
-                  </span>
-
-                  <h2 className="mt-4 text-xl font-bold text-gray-900">
-                    {trip.title}
-                  </h2>
-
-                  <p className="mt-2 text-sm text-gray-500">
-                    📍 {trip.destination || trip.country || "Destination not specified"}
-                  </p>
-
-                  <p className="mt-2 text-sm text-gray-500">
-                    📅 {formatDate(trip.startDate)}
-                    {trip.endDate && ` - ${formatDate(trip.endDate)}`}
-                  </p>
-
-                  <p className="mt-2 text-sm text-gray-500">
-                    🗓 {trip.days?.length ?? 0} days
-                  </p>
-
-                  <Link
-                    href={`/itineraries/${trip._id}`}
-                    className="mt-5 block rounded-lg border border-blue-600 px-4 py-2 text-center font-semibold text-blue-600 hover:bg-blue-600 hover:text-white"
-                  >
+                <div style={{ marginTop: 'auto', display: 'grid', gap: '0.6rem' }}>
+                  <Link href={`/itineraries/${id}`} style={outlineButton}>
                     View Itinerary
                   </Link>
-
                   <button
                     type="button"
-                    disabled={deletingId === trip._id}
-                    onClick={() => deleteItinerary(trip._id)}
-                    className="mt-3 w-full rounded-lg bg-red-600 px-4 py-2 font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    onClick={() => handleDelete(it)}
+                    disabled={isBusy}
+                    style={{ ...dangerButton, opacity: isBusy ? 0.6 : 1 }}
                   >
-                    {deletingId === trip._id
-                      ? "Deleting..."
-                      : "Delete Itinerary"}
+                    {isBusy ? 'Deleting…' : 'Delete Itinerary'}
                   </button>
                 </div>
               </article>
-            ))}
-          </div>
-        )}
-      </div>
-    </main>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }

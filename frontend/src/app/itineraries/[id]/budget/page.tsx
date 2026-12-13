@@ -1,5 +1,4 @@
-
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -33,6 +32,9 @@ type BudgetSummary = {
   }[];
 };
 
+// Default currency for new budget entries.
+const DEFAULT_CURRENCY = "EGP";
+
 export default function BudgetPage() {
   const params = useParams();
   const router = useRouter();
@@ -44,7 +46,7 @@ export default function BudgetPage() {
   const [selectedDay, setSelectedDay] = useState("");
   const [category, setCategory] = useState("accommodation");
   const [amount, setAmount] = useState("");
-  const [currency, setCurrency] = useState("USD");
+  const [currency, setCurrency] = useState(DEFAULT_CURRENCY);
   const [editingId, setEditingId] = useState("");
 
   const [loading, setLoading] = useState(true);
@@ -57,10 +59,10 @@ export default function BudgetPage() {
       setError("");
 
       const [itineraryResponse, summaryResponse] = await Promise.all([
-        fetch(`${API_URL}/api/itineraries/${id}`, {
+        fetch(`${API_URL}/itineraries/${id}`, {
           credentials: "include",
         }),
-        fetch(`${API_URL}/api/itineraries/${id}/budget-summary`, {
+        fetch(`${API_URL}/itineraries/${id}/budget-summary`, {
           credentials: "include",
         }),
       ]);
@@ -103,7 +105,7 @@ export default function BudgetPage() {
   function resetForm() {
     setCategory("accommodation");
     setAmount("");
-    setCurrency("USD");
+    setCurrency(DEFAULT_CURRENCY);
     setEditingId("");
   }
 
@@ -121,8 +123,8 @@ export default function BudgetPage() {
 
     try {
       const url = editingId
-        ? `${API_URL}/api/itineraries/${id}/budgets/${editingId}`
-        : `${API_URL}/api/itineraries/${id}/days/${selectedDay}/budgets`;
+        ? `${API_URL}/itineraries/${id}/budgets/${editingId}`
+        : `${API_URL}/itineraries/${id}/days/${selectedDay}/budgets`;
 
       const response = await fetch(url, {
         method: editingId ? "PATCH" : "POST",
@@ -159,7 +161,7 @@ export default function BudgetPage() {
     setEditingId(budget._id);
     setCategory(budget.category);
     setAmount(String(budget.amount));
-    setCurrency(budget.currency || "USD");
+    setCurrency(budget.currency || DEFAULT_CURRENCY);
   }
 
   async function deleteBudget(budgetId: string) {
@@ -171,7 +173,7 @@ export default function BudgetPage() {
 
     try {
       const response = await fetch(
-        `${API_URL}/api/itineraries/${id}/budgets/${budgetId}`,
+        `${API_URL}/itineraries/${id}/budgets/${budgetId}`,
         {
           method: "DELETE",
           credentials: "include",
@@ -205,7 +207,7 @@ export default function BudgetPage() {
 
   return (
     <main style={containerStyle}>
-      <button onClick={() => router.push("/itineraries")}>
+      <button onClick={() => router.push("/itineraries/itineraries")}>
         ← Back to Itineraries
       </button>
 
@@ -288,12 +290,12 @@ export default function BudgetPage() {
                 onChange={(event) => setCategory(event.target.value)}
                 style={inputStyle}
               >
-              <option value="food">Food</option>
-<option value="accommodation">Accommodation</option>
-<option value="local_transportation">
-  Local Transportation
-</option>
-<option value="activities">Activities</option>
+                <option value="food">Food</option>
+                <option value="accommodation">Accommodation</option>
+                <option value="local_transportation">
+                  Local Transportation
+                </option>
+                <option value="activities">Activities</option>
               </select>
 
               <label>Amount</label>
@@ -315,8 +317,8 @@ export default function BudgetPage() {
                 onChange={(event) => setCurrency(event.target.value)}
                 style={inputStyle}
               >
-                <option value="USD">USD</option>
                 <option value="EGP">EGP</option>
+                <option value="USD">USD</option>
                 <option value="EUR">EUR</option>
                 <option value="GBP">GBP</option>
                 <option value="AED">AED</option>

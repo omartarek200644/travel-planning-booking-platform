@@ -17,8 +17,8 @@ export class Activity {
   @Prop({ type: Number, min: 0 })
   cost?: number;
 
-@Prop({ type: [String], default: [] })
-images: string[];
+  @Prop({ type: [String], default: [] })
+  images: string[];
 }
 
 export const ActivitySchema = SchemaFactory.createForClass(Activity);
@@ -69,7 +69,6 @@ export class TransportCost {
 export const TransportCostSchema =
   SchemaFactory.createForClass(TransportCost);
 
-
 @Schema({ _id: true })
 export class ItineraryDay {
   @Prop({ required: true, min: 1 })
@@ -83,16 +82,19 @@ export class ItineraryDay {
 
   @Prop({ type: String, trim: true, default: '', maxlength: 1000 })
   notes: string;
-@Prop({ type: [ActivitySchema], default: [] })
-activities: Activity[];
-@Prop({ type: [BudgetEntrySchema], default: [] })
-budgets: BudgetEntry[];
+
+  @Prop({ type: [ActivitySchema], default: [] })
+  activities: Activity[];
+
+  @Prop({ type: [BudgetEntrySchema], default: [] })
+  budgets: BudgetEntry[];
 }
+
 export const ItineraryDaySchema = SchemaFactory.createForClass(ItineraryDay);
 
 @Schema({ timestamps: true, versionKey: false })
 export class Itinerary {
-  @Prop({ required: true, trim: true, maxlength: 120 })
+  @Prop({ required: true, trim: true, maxlength: 100 })
   title: string;
 
   @Prop({ type: String, trim: true, default: '' })
@@ -101,25 +103,36 @@ export class Itinerary {
   @Prop({ type: Types.ObjectId, ref: 'User', required: true, index: true })
   ownerId: Types.ObjectId;
 
-  @Prop({ type: String, required: true, trim: true, uppercase: true })
+  // Display string built from `countries` (kept for search, cards and older itineraries).
+  @Prop({ type: String, required: true, trim: true })
   country: string;
+
+  // ITN-01: one or more countries, each from the predefined country list.
+  @Prop({ type: [String], default: [] })
+  countries: string[];
 
   @Prop({ required: true })
   startDate: Date;
 
-  @Prop({ type: String, default: 'USD', uppercase: true, trim: true })
+  // Currency chosen for this itinerary. Defaults to EGP.
+  @Prop({ type: String, default: 'EGP', uppercase: true, trim: true })
   displayCurrency: string;
 
   @Prop({ type: Boolean, default: false, index: true })
   isPublic: boolean;
-@Prop({ type: Types.ObjectId, ref: 'Itinerary', default: null })
-clonedFrom: Types.ObjectId;
+
+  // Set by an admin (GEN-10). Hidden itineraries are visible only to their owner and admins.
+  @Prop({ type: Boolean, default: false, index: true })
+  hidden: boolean;
+
+  @Prop({ type: Types.ObjectId, ref: 'Itinerary', default: null })
+  clonedFrom: Types.ObjectId;
 
   @Prop({ type: [ItineraryDaySchema], default: [] })
   days: ItineraryDay[];
 
   @Prop({ type: [TransportCostSchema], default: [] })
-transportCosts: TransportCost[];
+  transportCosts: TransportCost[];
 }
 
 export const ItinerarySchema = SchemaFactory.createForClass(Itinerary);

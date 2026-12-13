@@ -2,9 +2,9 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
-
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { DateTime } from 'luxon';
@@ -26,18 +26,25 @@ import { SearchFlightsDto } from './dto/search-flights.dto';
 
 @Injectable()
 export class FlightsService {
+  private readonly logger = new Logger(FlightsService.name);
+
   constructor(
     @InjectModel(Flight.name)
     private readonly flightModel: Model<FlightDocument>,
-@InjectModel(Airline.name)
-private readonly airlineModel: Model<AirlineDocument>,
+
+    @InjectModel(Airline.name)
+    private readonly airlineModel: Model<AirlineDocument>,
+
     @InjectModel(Airport.name)
     private readonly airportModel: Model<AirportDocument>,
+
     private readonly notificationsService: NotificationsService,
     private readonly paymentsService: PaymentsService,
+
     @InjectModel(FlightBooking.name)
-private readonly bookingModel: Model<FlightBookingDocument>,
+    private readonly bookingModel: Model<FlightBookingDocument>,
   ) {}
+
   async create(dto: CreateFlightDto, assignedAirlineId: string | undefined) {
     if (!assignedAirlineId || !Types.ObjectId.isValid(assignedAirlineId)) {
       throw new ForbiddenException(
@@ -52,20 +59,21 @@ private readonly bookingModel: Model<FlightBookingDocument>,
     const arrivalAirport = await this.airportModel.findById(
       dto.arrivalAirportId,
     );
+
     const airline = await this.airlineModel.findById(assignedAirlineId);
 
-if (!airline) {
-  throw new NotFoundException('Airline not found');
-}
+    if (!airline) {
+      throw new NotFoundException('Airline not found');
+    }
 
-if (
-  airline.pricePerExtraBag === undefined ||
-  airline.maxExtraBagsPerPassenger === undefined
-) {
-  throw new BadRequestException(
-    'Please configure the airline baggage policy before creating flights',
-  );
-}
+    if (
+      airline.pricePerExtraBag === undefined ||
+      airline.maxExtraBagsPerPassenger === undefined
+    ) {
+      throw new BadRequestException(
+        'Please configure the airline baggage policy before creating flights',
+      );
+    }
 
     if (!departureAirport || !arrivalAirport) {
       throw new NotFoundException('One or both airports were not found');
@@ -122,219 +130,276 @@ if (
     }
 
     return this.flightModel.create({
-  flightNumber: dto.flightNumber.trim(),
-  airlineId: new Types.ObjectId(assignedAirlineId),
-  departureAirportId: departureAirport._id,
-  arrivalAirportId: arrivalAirport._id,
+      flightNumber: dto.flightNumber.trim(),
+      airlineId: new Types.ObjectId(assignedAirlineId),
+      departureAirportId: departureAirport._id,
+      arrivalAirportId: arrivalAirport._id,
 
-  departureTime: departure.toUTC().toJSDate(),
-  arrivalTime: arrival.toUTC().toJSDate(),
+      departureTime: departure.toUTC().toJSDate(),
+      arrivalTime: arrival.toUTC().toJSDate(),
 
-  // Booking module compatibility
-  departureAt: departure.toUTC().toJSDate(),
-  extraBagPrice: airline.pricePerExtraBag,
-  maxExtraBagsPerPassenger: airline.maxExtraBagsPerPassenger,
+      // Booking module compatibility
+      departureAt: departure.toUTC().toJSDate(),
+      extraBagPrice: airline.pricePerExtraBag,
+      maxExtraBagsPerPassenger: airline.maxExtraBagsPerPassenger,
 
-  cancellationTiers: airline.cancellationTiers.map((tier) => ({
-  daysBeforeDeparture: tier.daysBeforeDeparture,
-  refundPercent: tier.refundPercentage,
-})),
+      cancellationTiers: airline.cancellationTiers.map((tier) => ({
+        daysBeforeDeparture: tier.daysBeforeDeparture,
+        refundPercent: tier.refundPercentage,
+      })),
 
-  status: 'Scheduled',
-  cabins: [],
-});
+      status: 'Scheduled',
+      cabins: [],
+    });
   }
+
   async addCabin(
-  flightId: string,
-  dto: CreateCabinDto,
-  assignedAirlineId: string | undefined,
-) {
-  if (!assignedAirlineId || !Types.ObjectId.isValid(assignedAirlineId)) {
-    throw new ForbiddenException(
-      'No valid airline is assigned to this moderator',
-    );
-  }
-
-  if (!Types.ObjectId.isValid(flightId)) {
-    throw new BadRequestException('Invalid flight ID');
-  }
-
-  const flight = await this.flightModel.findById(flightId);
-
-  if (!flight) {
-    throw new NotFoundException('Flight not found');
-  }
-
-  if (!flight.airlineId.equals(new Types.ObjectId(assignedAirlineId))) {
-    throw new ForbiddenException('You do not own this flight');
-  }
-
-  const cabinAlreadyExists = flight.cabins.some(
-    (cabin) => cabin.cabinClass === dto.cabinClass,
-  );
-
-  if (cabinAlreadyExists) {
-    throw new BadRequestException(
-      'This cabin category already exists for this flight',
-    );
-  }
-
-  flight.cabins.push({
-    cabinClass: dto.cabinClass,
-    available: dto.capacity,
-    capacity: dto.capacity,
-    price: dto.price,
-    freeBaggageAllowance: dto.freeBaggageAllowance,
-    maxBaggageWeightKg: dto.maxBaggageWeightKg,
-    freeBags: dto.freeBaggageAllowance,
-maxBagWeightKg: dto.maxBaggageWeightKg,
-  });
-
-  return flight.save();
-}
-async updateCabin(
-  flightId: string,
-  cabinId: string,
-  dto: UpdateCabinDto,
-  assignedAirlineId: string | undefined,
-) {
-  if (!assignedAirlineId || !Types.ObjectId.isValid(assignedAirlineId)) {
-    throw new ForbiddenException(
-      'No valid airline is assigned to this moderator',
-    );
-  }
-
-  if (
-    !Types.ObjectId.isValid(flightId) ||
-    !Types.ObjectId.isValid(cabinId)
+    flightId: string,
+    dto: CreateCabinDto,
+    assignedAirlineId: string | undefined,
   ) {
-    throw new BadRequestException('Invalid flight or cabin ID');
+    if (!assignedAirlineId || !Types.ObjectId.isValid(assignedAirlineId)) {
+      throw new ForbiddenException(
+        'No valid airline is assigned to this moderator',
+      );
+    }
+
+    if (!Types.ObjectId.isValid(flightId)) {
+      throw new BadRequestException('Invalid flight ID');
+    }
+
+    const flight = await this.flightModel.findById(flightId);
+
+    if (!flight) {
+      throw new NotFoundException('Flight not found');
+    }
+
+    if (!flight.airlineId.equals(new Types.ObjectId(assignedAirlineId))) {
+      throw new ForbiddenException('You do not own this flight');
+    }
+
+    if (flight.status !== 'Scheduled') {
+      throw new BadRequestException(
+        'Cabins can only be added to scheduled flights',
+      );
+    }
+
+    const cabinAlreadyExists = flight.cabins.some(
+      (cabin) => cabin.cabinClass === dto.cabinClass,
+    );
+
+    if (cabinAlreadyExists) {
+      throw new BadRequestException(
+        'This cabin category already exists for this flight',
+      );
+    }
+
+    flight.cabins.push({
+      cabinClass: dto.cabinClass,
+      available: dto.capacity,
+      capacity: dto.capacity,
+      price: dto.price,
+      freeBaggageAllowance: dto.freeBaggageAllowance,
+      maxBaggageWeightKg: dto.maxBaggageWeightKg,
+      freeBags: dto.freeBaggageAllowance,
+      maxBagWeightKg: dto.maxBaggageWeightKg,
+    });
+
+    return flight.save();
   }
 
-  const flight = await this.flightModel.findById(flightId);
-
-  if (!flight) {
-    throw new NotFoundException('Flight not found');
-  }
-
-  if (!flight.airlineId.equals(new Types.ObjectId(assignedAirlineId))) {
-    throw new ForbiddenException('You do not own this flight');
-  }
-
-  if (flight.status !== 'Scheduled') {
-    throw new BadRequestException('Only scheduled flights can be edited');
-  }
-
-  const cabin = flight.cabins.find(
-    (item) => item._id?.toString() === cabinId,
-  );
-
-  if (!cabin) {
-    throw new NotFoundException('Cabin not found');
-  }
-
-  const bookedOrHeldSeats = cabin.capacity - cabin.available;
-
-  if (
-    dto.capacity !== undefined &&
-    dto.capacity < bookedOrHeldSeats
+  // Cabins have no _id, so they are identified by their class (e.g. "Economy").
+  // Each flight has at most one cabin per class (see addCabin).
+  async updateCabin(
+    flightId: string,
+    cabinClass: string,
+    dto: UpdateCabinDto,
+    assignedAirlineId: string | undefined,
   ) {
-    throw new BadRequestException(
-      'Capacity cannot be lower than seats already booked or held',
+    if (!assignedAirlineId || !Types.ObjectId.isValid(assignedAirlineId)) {
+      throw new ForbiddenException(
+        'No valid airline is assigned to this moderator',
+      );
+    }
+
+    if (!Types.ObjectId.isValid(flightId)) {
+      throw new BadRequestException('Invalid flight ID');
+    }
+
+    const flight = await this.flightModel.findById(flightId);
+
+    if (!flight) {
+      throw new NotFoundException('Flight not found');
+    }
+
+    if (!flight.airlineId.equals(new Types.ObjectId(assignedAirlineId))) {
+      throw new ForbiddenException('You do not own this flight');
+    }
+
+    if (flight.status !== 'Scheduled') {
+      throw new BadRequestException('Only scheduled flights can be edited');
+    }
+
+    const cabin = flight.cabins.find(
+      (item) => item.cabinClass === cabinClass,
     );
+
+    if (!cabin) {
+      throw new NotFoundException('Cabin not found');
+    }
+
+    const bookedOrHeldSeats = cabin.capacity - cabin.available;
+
+    if (dto.capacity !== undefined && dto.capacity < bookedOrHeldSeats) {
+      throw new BadRequestException(
+        'Capacity cannot be lower than seats already booked or held',
+      );
+    }
+
+    if (dto.capacity !== undefined) {
+      cabin.available = dto.capacity - bookedOrHeldSeats;
+      cabin.capacity = dto.capacity;
+    }
+
+    if (dto.price !== undefined) {
+      cabin.price = dto.price;
+    }
+
+    return flight.save();
   }
 
-  if (dto.capacity !== undefined) {
-    cabin.available = dto.capacity - bookedOrHeldSeats;
-    cabin.capacity = dto.capacity;
-  }
+  async updateFlight(
+    flightId: string,
+    dto: UpdateFlightDto,
+    assignedAirlineId: string | undefined,
+  ) {
+    if (!assignedAirlineId || !Types.ObjectId.isValid(assignedAirlineId)) {
+      throw new ForbiddenException(
+        'No valid airline is assigned to this moderator',
+      );
+    }
 
-  if (dto.price !== undefined) {
-    cabin.price = dto.price;
-  }
+    if (!Types.ObjectId.isValid(flightId)) {
+      throw new BadRequestException('Invalid flight ID');
+    }
 
-  return flight.save();
-}
-async updateFlight(
-  flightId: string,
-  dto: UpdateFlightDto,
-  assignedAirlineId: string | undefined,
-) {
-  if (!assignedAirlineId || !Types.ObjectId.isValid(assignedAirlineId)) {
-    throw new ForbiddenException(
-      'No valid airline is assigned to this moderator',
+    const flight = await this.flightModel.findById(flightId);
+
+    if (!flight) {
+      throw new NotFoundException('Flight not found');
+    }
+
+    if (!flight.airlineId.equals(new Types.ObjectId(assignedAirlineId))) {
+      throw new ForbiddenException('You do not own this flight');
+    }
+
+    if (flight.status !== 'Scheduled') {
+      throw new BadRequestException('Only scheduled flights can be edited');
+    }
+
+    const departureAirport = await this.airportModel.findById(
+      flight.departureAirportId,
     );
+    const arrivalAirport = await this.airportModel.findById(
+      flight.arrivalAirportId,
+    );
+
+    if (!departureAirport || !arrivalAirport) {
+      throw new NotFoundException('Flight airports not found');
+    }
+
+    const previousDeparture = new Date(flight.departureTime);
+    const previousArrival = new Date(flight.arrivalTime);
+
+    const departure = DateTime.fromJSDate(flight.departureTime, {
+      zone: departureAirport.timeZone,
+    });
+
+    const arrival = DateTime.fromJSDate(flight.arrivalTime, {
+      zone: arrivalAirport.timeZone,
+    });
+
+    const updatedDeparture = dto.departureTime
+      ? DateTime.fromISO(dto.departureTime, {
+          zone: departureAirport.timeZone,
+        })
+      : departure;
+
+    const updatedArrival = dto.arrivalTime
+      ? DateTime.fromISO(dto.arrivalTime, {
+          zone: arrivalAirport.timeZone,
+        })
+      : arrival;
+
+    if (!updatedDeparture.isValid || !updatedArrival.isValid) {
+      throw new BadRequestException('Invalid date or airport time zone');
+    }
+
+    if (updatedDeparture.toUTC() <= DateTime.utc()) {
+      throw new BadRequestException('Departure time must be in the future');
+    }
+
+    if (updatedArrival.toUTC() <= updatedDeparture.toUTC()) {
+      throw new BadRequestException(
+        'Arrival time must be after departure time',
+      );
+    }
+
+    flight.departureTime = updatedDeparture.toUTC().toJSDate();
+    flight.departureAt = updatedDeparture.toUTC().toJSDate();
+    flight.arrivalTime = updatedArrival.toUTC().toJSDate();
+
+    const savedFlight = await flight.save();
+
+    const scheduleChanged =
+      previousDeparture.getTime() !== savedFlight.departureTime.getTime() ||
+      previousArrival.getTime() !== savedFlight.arrivalTime.getTime();
+
+    if (scheduleChanged) {
+      await this.notifyScheduleChange(
+        savedFlight,
+        previousDeparture,
+        savedFlight.departureTime,
+      );
+    }
+
+    return savedFlight;
   }
 
-  if (!Types.ObjectId.isValid(flightId)) {
-    throw new BadRequestException('Invalid flight ID');
-  }
-
-  const flight = await this.flightModel.findById(flightId);
-
-  if (!flight) {
-    throw new NotFoundException('Flight not found');
-  }
-
-  if (!flight.airlineId.equals(new Types.ObjectId(assignedAirlineId))) {
-    throw new ForbiddenException('You do not own this flight');
-  }
-
-  if (flight.status !== 'Scheduled') {
-    throw new BadRequestException('Only scheduled flights can be edited');
-  }
-
-  const departureAirport = await this.airportModel.findById(
-    flight.departureAirportId,
-  );
-  const arrivalAirport = await this.airportModel.findById(
-    flight.arrivalAirportId,
-  );
-
-  if (!departureAirport || !arrivalAirport) {
-    throw new NotFoundException('Flight airports not found');
-  }
-
-  const departure = DateTime.fromJSDate(flight.departureTime, {
-    zone: departureAirport.timeZone,
-  });
-
-  const arrival = DateTime.fromJSDate(flight.arrivalTime, {
-    zone: arrivalAirport.timeZone,
-  });
-
-  const updatedDeparture = dto.departureTime
-    ? DateTime.fromISO(dto.departureTime, {
-        zone: departureAirport.timeZone,
+  // Tells every passenger with an active booking that the flight moved.
+  private async notifyScheduleChange(
+    flight: FlightDocument,
+    oldDeparture: Date,
+    newDeparture: Date,
+  ) {
+    const bookings = await this.bookingModel
+      .find({
+        flightId: flight._id,
+        status: { $in: ['CONFIRMED', 'PENDING_PAYMENT'] },
       })
-    : departure;
+      .lean();
 
-  const updatedArrival = dto.arrivalTime
-    ? DateTime.fromISO(dto.arrivalTime, {
-        zone: arrivalAirport.timeZone,
-      })
-    : arrival;
+    const userIds = [
+      ...new Set(bookings.map((booking) => booking.userId.toString())),
+    ];
 
-  if (!updatedDeparture.isValid || !updatedArrival.isValid) {
-    throw new BadRequestException('Invalid date or airport time zone');
+    for (const userId of userIds) {
+      try {
+        await this.notificationsService.notifyFlightScheduleChange(
+          userId,
+          flight.flightNumber,
+          oldDeparture,
+          newDeparture,
+        );
+      } catch (error) {
+        // The schedule change is already saved; a failed notification should not undo it.
+        this.logger.warn(
+          `Could not notify user ${userId} about flight ${flight.flightNumber}: ${String(error)}`,
+        );
+      }
+    }
   }
 
-  if (updatedDeparture.toUTC() <= DateTime.utc()) {
-    throw new BadRequestException('Departure time must be in the future');
-  }
-
-  if (updatedArrival.toUTC() <= updatedDeparture.toUTC()) {
-    throw new BadRequestException(
-      'Arrival time must be after departure time',
-    );
-  }
-
-  flight.departureTime = updatedDeparture.toUTC().toJSDate();
-flight.departureAt = updatedDeparture.toUTC().toJSDate();
-flight.arrivalTime = updatedArrival.toUTC().toJSDate();
-
-  return flight.save();
-}
   async cancelFlight(
     flightId: string,
     assignedAirlineId: string | undefined,
@@ -368,7 +433,9 @@ flight.arrivalTime = updatedArrival.toUTC().toJSDate();
     );
 
     if (!cancelledFlight) {
-      throw new BadRequestException('Flight is already cancelled or unavailable');
+      throw new BadRequestException(
+        'Flight is already cancelled or unavailable',
+      );
     }
 
     const bookings = await this.bookingModel.find({
@@ -438,22 +505,24 @@ flight.arrivalTime = updatedArrival.toUTC().toJSDate();
       refundedBookings,
     };
   }
+
   async getAirlineFlights(assignedAirlineId: string | undefined) {
-  if (!assignedAirlineId || !Types.ObjectId.isValid(assignedAirlineId)) {
-    throw new ForbiddenException('Invalid airline assignment');
+    if (!assignedAirlineId || !Types.ObjectId.isValid(assignedAirlineId)) {
+      throw new ForbiddenException('Invalid airline assignment');
+    }
+
+    return this.flightModel
+      .find({
+        airlineId: new Types.ObjectId(assignedAirlineId),
+      })
+      .populate('airlineId')
+      .populate('departureAirportId')
+      .populate('arrivalAirportId')
+      .sort({ departureTime: 1 })
+      .lean();
   }
 
-  return this.flightModel
-    .find({
-      airlineId: new Types.ObjectId(assignedAirlineId),
-    })
-    .populate('airlineId')
-    .populate('departureAirportId')
-    .populate('arrivalAirportId')
-    .sort({ departureTime: 1 })
-    .lean();
-}
-    async getFlightBookings(
+  async getFlightBookings(
     flightId: string,
     assignedAirlineId: string | undefined,
   ) {
@@ -473,10 +542,12 @@ flight.arrivalTime = updatedArrival.toUTC().toJSDate();
       throw new ForbiddenException('You do not own this flight');
     }
 
-    return this.bookingModel.find({
-  flightId: new Types.ObjectId(flightId),
-  status: { $in: ['CONFIRMED', 'COMPLETED', 'CANCELLED'] },
-}).lean();
+    return this.bookingModel
+      .find({
+        flightId: new Types.ObjectId(flightId),
+        status: { $in: ['CONFIRMED', 'COMPLETED', 'CANCELLED'] },
+      })
+      .lean();
   }
 
   async exportPassengers(
@@ -498,18 +569,28 @@ flight.arrivalTime = updatedArrival.toUTC().toJSDate();
       })),
     );
   }
-    async searchFlights(dto: SearchFlightsDto) {
+
+  async searchFlights(dto: SearchFlightsDto) {
     if (dto.from.toUpperCase() === dto.to.toUpperCase()) {
-      throw new BadRequestException('Departure and arrival airports must differ');
+      throw new BadRequestException(
+        'Departure and arrival airports must differ',
+      );
     }
 
     if (dto.returnDate && dto.returnDate < dto.departureDate) {
-      throw new BadRequestException('Return date must be after departure date');
+      throw new BadRequestException(
+        'Return date must be after departure date',
+      );
     }
 
-    if (dto.minPrice !== undefined && dto.maxPrice !== undefined &&
-        dto.minPrice > dto.maxPrice) {
-      throw new BadRequestException('Minimum price cannot exceed maximum price');
+    if (
+      dto.minPrice !== undefined &&
+      dto.maxPrice !== undefined &&
+      dto.minPrice > dto.maxPrice
+    ) {
+      throw new BadRequestException(
+        'Minimum price cannot exceed maximum price',
+      );
     }
 
     const passengers = dto.adults + dto.children + dto.infants;
@@ -536,27 +617,31 @@ flight.arrivalTime = updatedArrival.toUTC().toJSDate();
 
     const end = start.plus({ days: 1 });
 
-    const flights = await this.flightModel.find({
-      departureAirportId: departureAirport._id,
-      arrivalAirportId: arrivalAirport._id,
-      status: 'Scheduled',
-      departureTime: {
-        $gte: start.toUTC().toJSDate(),
-        $lt: end.toUTC().toJSDate(),
-      },
-    })
+    const flights = await this.flightModel
+      .find({
+        departureAirportId: departureAirport._id,
+        arrivalAirportId: arrivalAirport._id,
+        status: 'Scheduled',
+        departureTime: {
+          $gte: start.toUTC().toJSDate(),
+          $lt: end.toUTC().toJSDate(),
+        },
+      })
       .populate('airlineId')
       .populate('departureAirportId')
       .populate('arrivalAirportId')
       .lean();
 
+    // ACC-15: flights of an airline an admin deactivated are hidden from search.
     const results = flights
+      .filter((flight) => (flight.airlineId as any)?.isActive !== false)
       .map((flight) => {
-        const cabins = flight.cabins.filter((cabin) =>
-          cabin.available >= passengers &&
-          (!dto.cabinClass || cabin.cabinClass === dto.cabinClass) &&
-          (dto.minPrice === undefined || cabin.price >= dto.minPrice) &&
-          (dto.maxPrice === undefined || cabin.price <= dto.maxPrice),
+        const cabins = flight.cabins.filter(
+          (cabin) =>
+            cabin.available >= passengers &&
+            (!dto.cabinClass || cabin.cabinClass === dto.cabinClass) &&
+            (dto.minPrice === undefined || cabin.price >= dto.minPrice) &&
+            (dto.maxPrice === undefined || cabin.price <= dto.maxPrice),
         );
 
         return cabins.length ? { ...flight, cabins } : null;
@@ -567,11 +652,17 @@ flight.arrivalTime = updatedArrival.toUTC().toJSDate();
 
     results.sort((a, b) => {
       if (dto.sortBy === 'price') {
-        return (Math.min(...a.cabins.map(c => c.price)) -
-          Math.min(...b.cabins.map(c => c.price))) * direction;
+        return (
+          (Math.min(...a.cabins.map((c) => c.price)) -
+            Math.min(...b.cabins.map((c) => c.price))) *
+          direction
+        );
       }
-      return (new Date(a.departureTime).getTime() -
-        new Date(b.departureTime).getTime()) * direction;
+      return (
+        (new Date(a.departureTime).getTime() -
+          new Date(b.departureTime).getTime()) *
+        direction
+      );
     });
 
     let returnFlights: typeof results = [];
@@ -587,15 +678,16 @@ flight.arrivalTime = updatedArrival.toUTC().toJSDate();
 
       const returnEnd = returnStart.plus({ days: 1 });
 
-      const found = await this.flightModel.find({
-        departureAirportId: arrivalAirport._id,
-        arrivalAirportId: departureAirport._id,
-        status: 'Scheduled',
-        departureTime: {
-          $gte: returnStart.toUTC().toJSDate(),
-          $lt: returnEnd.toUTC().toJSDate(),
-        },
-      })
+      const found = await this.flightModel
+        .find({
+          departureAirportId: arrivalAirport._id,
+          arrivalAirportId: departureAirport._id,
+          status: 'Scheduled',
+          departureTime: {
+            $gte: returnStart.toUTC().toJSDate(),
+            $lt: returnEnd.toUTC().toJSDate(),
+          },
+        })
         .populate('airlineId')
         .populate('departureAirportId')
         .populate('arrivalAirportId')
@@ -603,11 +695,12 @@ flight.arrivalTime = updatedArrival.toUTC().toJSDate();
 
       returnFlights = found
         .map((flight) => {
-          const cabins = flight.cabins.filter((cabin) =>
-            cabin.available >= passengers &&
-            (!dto.cabinClass || cabin.cabinClass === dto.cabinClass) &&
-            (dto.minPrice === undefined || cabin.price >= dto.minPrice) &&
-            (dto.maxPrice === undefined || cabin.price <= dto.maxPrice),
+          const cabins = flight.cabins.filter(
+            (cabin) =>
+              cabin.available >= passengers &&
+              (!dto.cabinClass || cabin.cabinClass === dto.cabinClass) &&
+              (dto.minPrice === undefined || cabin.price >= dto.minPrice) &&
+              (dto.maxPrice === undefined || cabin.price <= dto.maxPrice),
           );
           return cabins.length ? { ...flight, cabins } : null;
         })
@@ -620,7 +713,8 @@ flight.arrivalTime = updatedArrival.toUTC().toJSDate();
       ...(dto.returnDate ? { returnFlights } : {}),
     };
   }
-    async getFlightDetails(flightId: string) {
+
+  async getFlightDetails(flightId: string) {
     if (!Types.ObjectId.isValid(flightId)) {
       throw new BadRequestException('Invalid flight ID');
     }

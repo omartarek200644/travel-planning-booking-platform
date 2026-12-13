@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState } from 'react';
@@ -13,9 +12,12 @@ import {
 
 import { useAuth } from '../../../lib/auth-context';
 
+// Must match MIN_PUBLISHED_CONTENT_LENGTH in the backend blog service.
+const MIN_CONTENT_LENGTH = 200;
+
 export default function CreateBlogPostClient() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
 
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
@@ -30,6 +32,55 @@ export default function CreateBlogPostClient() {
   const [createdPostId, setCreatedPostId] = useState<string | null>(null);
   const [createdPostStatus, setCreatedPostStatus] =
     useState<PostStatus>('published');
+
+  const contentLength = content.trim().length;
+  const meetsMinimum = contentLength >= MIN_CONTENT_LENGTH;
+
+  // Signed-out visitors see a sign-in prompt instead of the form.
+  if (authLoading) {
+    return (
+      <main style={{ maxWidth: '850px', margin: '0 auto', padding: '40px 24px' }}>
+        <p>Checking your sign-in...</p>
+      </main>
+    );
+  }
+
+  if (!user) {
+    const nextPath = encodeURIComponent('/blog/create');
+
+    return (
+      <main
+        style={{
+          maxWidth: '520px',
+          margin: '0 auto',
+          padding: '48px 24px',
+          color: '#0f172a',
+          textAlign: 'center',
+        }}
+      >
+        <h1 style={{ fontSize: '28px', fontWeight: 800, marginBottom: '12px' }}>
+          Sign in to write a post
+        </h1>
+        <p style={{ color: '#334155', marginBottom: '24px' }}>
+          You need an account to publish or save blog posts.
+        </p>
+        <Link
+          href={`/login?next=${nextPath}`}
+          style={{
+            display: 'inline-block',
+            padding: '14px 28px',
+            background: '#1e3a8a',
+            color: '#ffffff',
+            borderRadius: '10px',
+            fontWeight: 700,
+            textDecoration: 'none',
+          }}
+        >
+          Sign in
+        </Link>
+      </main>
+    );
+  }
 
   function handleImagesChange(
     event: React.ChangeEvent<HTMLInputElement>
@@ -62,7 +113,7 @@ export default function CreateBlogPostClient() {
     setError('');
 
     if (!user) {
-      router.push('/login');
+      router.push(`/login?next=${encodeURIComponent('/blog/create')}`);
       return;
     }
 
@@ -96,6 +147,14 @@ export default function CreateBlogPostClient() {
 
     if (!title.trim() || !content.trim()) {
       setError('Please enter a title and post content.');
+      return;
+    }
+
+    // Published posts need enough content. Drafts can be any length.
+    if (status === 'published' && !meetsMinimum) {
+      setError(
+        `A published post needs at least ${MIN_CONTENT_LENGTH} characters of content. You have ${contentLength}. Add more, or save it as a draft.`
+      );
       return;
     }
 
@@ -161,20 +220,23 @@ export default function CreateBlogPostClient() {
     handleCreatePost('published');
   }
 
+  const counterColor = meetsMinimum ? '#15803d' : '#b45309';
+
   return (
     <main
       style={{
         maxWidth: '850px',
         margin: '0 auto',
         padding: '40px 24px',
-        color: '#1f2937',
+        color: '#0f172a',
       }}
     >
       <Link
         href="/blog"
         style={{
-          color: '#2563eb',
+          color: '#1e3a8a',
           textDecoration: 'none',
+          fontWeight: 600,
         }}
       >
         ← Back to Blog
@@ -183,7 +245,7 @@ export default function CreateBlogPostClient() {
       <h1
         style={{
           fontSize: '32px',
-          fontWeight: 'bold',
+          fontWeight: 800,
           marginTop: '25px',
           marginBottom: '10px',
         }}
@@ -191,7 +253,7 @@ export default function CreateBlogPostClient() {
         Create a Blog Post
       </h1>
 
-      <p style={{ color: '#6b7280', marginBottom: '30px' }}>
+      <p style={{ color: '#334155', marginBottom: '30px' }}>
         Share your travel experiences and stories with the community.
         You can publish your post now or save it as a draft.
       </p>
@@ -220,9 +282,9 @@ export default function CreateBlogPostClient() {
             style={{
               width: '100%',
               padding: '14px',
-              border: '1px solid #d1d5db',
+              border: '1px solid #64748b',
               borderRadius: '8px',
-              fontSize: '15px',
+              fontSize: '16px',
             }}
           />
         </div>
@@ -246,16 +308,30 @@ export default function CreateBlogPostClient() {
             placeholder="Write your travel story here..."
             rows={12}
             required
+            aria-describedby="content-counter"
             style={{
               width: '100%',
               padding: '14px',
-              border: '1px solid #d1d5db',
+              border: '1px solid #64748b',
               borderRadius: '8px',
-              fontSize: '15px',
+              fontSize: '16px',
               resize: 'vertical',
               lineHeight: '1.7',
             }}
           />
+
+          <p
+            id="content-counter"
+            aria-live="polite"
+            style={{
+              margin: '8px 0 0',
+              fontWeight: 600,
+              color: counterColor,
+            }}
+          >
+            {contentLength} / {MIN_CONTENT_LENGTH} characters minimum to publish
+            {meetsMinimum ? ' ✓' : ''}
+          </p>
         </div>
 
         <div style={{ marginBottom: '25px' }}>
@@ -279,13 +355,13 @@ export default function CreateBlogPostClient() {
             style={{
               width: '100%',
               padding: '14px',
-              border: '1px solid #d1d5db',
+              border: '1px solid #64748b',
               borderRadius: '8px',
-              fontSize: '15px',
+              fontSize: '16px',
             }}
           />
 
-          <small style={{ color: '#6b7280' }}>
+          <small style={{ color: '#334155' }}>
             Separate tags with commas. Maximum 5 tags, 30 characters each.
           </small>
         </div>
@@ -312,12 +388,12 @@ export default function CreateBlogPostClient() {
             style={{
               width: '100%',
               padding: '12px',
-              border: '1px dashed #9ca3af',
+              border: '1px dashed #64748b',
               borderRadius: '8px',
             }}
           />
 
-          <small style={{ color: '#6b7280' }}>
+          <small style={{ color: '#334155' }}>
             JPG or PNG only. Maximum 5 images, 5 MB each.
           </small>
 
@@ -339,7 +415,8 @@ export default function CreateBlogPostClient() {
             role="alert"
             style={{
               background: '#fef2f2',
-              color: '#b91c1c',
+              border: '1px solid #fca5a5',
+              color: '#991b1b',
               padding: '14px',
               borderRadius: '8px',
               marginBottom: '20px',
@@ -362,7 +439,7 @@ export default function CreateBlogPostClient() {
               disabled={loading}
               onClick={() => handleCreatePost(createdPostStatus)}
               style={{
-                background: loading ? '#9ca3af' : '#2563eb',
+                background: loading ? '#64748b' : '#1e3a8a',
                 color: 'white',
                 padding: '14px 28px',
                 border: 'none',
@@ -380,7 +457,7 @@ export default function CreateBlogPostClient() {
                 disabled={loading}
                 onClick={() => handleCreatePost('draft')}
                 style={{
-                  background: loading ? '#9ca3af' : '#d97706',
+                  background: loading ? '#64748b' : '#92400e',
                   color: 'white',
                   padding: '14px 28px',
                   border: 'none',
@@ -394,14 +471,15 @@ export default function CreateBlogPostClient() {
 
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || !meetsMinimum}
+                title={meetsMinimum ? undefined : `Add ${MIN_CONTENT_LENGTH - contentLength} more characters to publish`}
                 style={{
-                  background: loading ? '#93c5fd' : '#2563eb',
+                  background: loading || !meetsMinimum ? '#94a3b8' : '#1e3a8a',
                   color: 'white',
                   padding: '14px 28px',
                   border: 'none',
                   borderRadius: '8px',
-                  cursor: loading ? 'not-allowed' : 'pointer',
+                  cursor: loading || !meetsMinimum ? 'not-allowed' : 'pointer',
                   fontWeight: '600',
                 }}
               >
@@ -414,10 +492,10 @@ export default function CreateBlogPostClient() {
             href="/blog"
             style={{
               padding: '14px 28px',
-              border: '1px solid #d1d5db',
+              border: '1px solid #64748b',
               borderRadius: '8px',
               textDecoration: 'none',
-              color: '#374151',
+              color: '#0f172a',
             }}
           >
             Cancel

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useConfirm } from '@/components/confirm-dialog';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '../../../lib/api';
 import type { ReportAction } from '../types';
@@ -12,6 +13,7 @@ export default function ReportActions({
 }) {
   const router = useRouter();
 
+  const { confirm, dialog } = useConfirm();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -19,9 +21,10 @@ export default function ReportActions({
   async function handleReport(action: ReportAction) {
     if (busy) return;
 
-    const confirmed = window.confirm(
-      `Are you sure you want to ${action.toLowerCase()} this report or its content?`
-    );
+    const confirmed = await confirm({
+      message: `Are you sure you want to ${action.toLowerCase()} this report or its content?`,
+      confirmLabel: 'Continue',
+    });
 
     if (!confirmed) return;
 
@@ -53,6 +56,7 @@ export default function ReportActions({
 
   return (
     <div>
+      {dialog}
       <div style={{
         display: 'flex',
         flexWrap: 'wrap',

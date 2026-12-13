@@ -15,6 +15,7 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ItinerariesService } from './itineraries.service';
 import { ExchangeRateService } from './exchange-rate.service';
@@ -58,6 +59,13 @@ export class ItinerariesController {
     return this.itineraries.findPublic(search);
   }
 
+  // Declared before ':id' so 'countries' is not treated as an id.
+  // ITN-01: the predefined country list for the itinerary form.
+  @Get('countries')
+  listCountries() {
+    return this.itineraries.listCountries();
+  }
+
   // Declared before ':id' so 'exchange-rates' is not treated as an id.
   @Get('exchange-rates/:baseCurrency')
   @UseGuards(JwtAuthGuard)
@@ -66,7 +74,10 @@ export class ItinerariesController {
     return this.exchangeRateService.getRates(baseCurrency);
   }
 
+  // OptionalJwtAuthGuard reads the login cookie if present, so the owner
+  // can open a private itinerary. Anonymous visitors still reach public ones.
   @Get(':id')
+  @UseGuards(OptionalJwtAuthGuard)
   findOne(@Param('id') id: string, @CurrentUser('sub') userId?: string) {
     return this.itineraries.findOne(id, userId);
   }

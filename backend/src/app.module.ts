@@ -18,6 +18,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { AirlinesModule } from './airlines/airlines.module';
 import { AirportsModule } from './airports/airports.module';
 import { FlightsModule } from './flights/flights.module';
+import { ReportsModule } from './reports/reports.module';
 
 @Module({
   imports: [
@@ -44,6 +45,7 @@ import { FlightsModule } from './flights/flights.module';
     AirlinesModule,
     AirportsModule,
     FlightsModule,
+    ReportsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

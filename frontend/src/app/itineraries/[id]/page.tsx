@@ -1,12 +1,9 @@
-
-
 "use client";
+
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
+import { apiFetch } from "@/lib/api";
 
 type ItineraryDay = {
   _id: string;
@@ -21,6 +18,7 @@ type CityGroup = {
   startDay: number;
   endDay: number;
 };
+
 type BudgetSummary = {
   displayCurrency: string;
   dailyTotals: {
@@ -47,8 +45,9 @@ export default function ItineraryDetailsPage() {
   const id = params.id as string;
 
   const [itinerary, setItinerary] = useState<Itinerary | null>(null);
- const [budgetSummary, setBudgetSummary] =
-  useState<BudgetSummary | null>(null);
+  const [budgetSummary, setBudgetSummary] = useState<BudgetSummary | null>(
+    null,
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -56,37 +55,22 @@ export default function ItineraryDetailsPage() {
     try {
       setError("");
 
-      const response = await fetch(
-        `${API_URL}/api/itineraries/${id}`,
-        { credentials: "include" }
-      );
-
-      if (!response.ok) {
-        throw new Error("Could not load itinerary details.");
-      }
-
-      const data = await response.json();
+      // apiFetch already includes /api in its base URL, so pass only the path.
+      const data = await apiFetch<Itinerary>(`/itineraries/${id}`);
       setItinerary(data);
-   try {
-  const budgetResponse = await fetch(
-    `${API_URL}/api/itineraries/${id}/budget-summary`,
-    { credentials: "include" }
-  );
 
-  if (budgetResponse.ok) {
-    setBudgetSummary(await budgetResponse.json());
-  } else {
-    setBudgetSummary(null);
-  }
-} catch {
-  setBudgetSummary(null);
-}
-    
+      // The budget summary is optional. If it fails, the page still shows.
+      try {
+        const summary = await apiFetch<BudgetSummary>(
+          `/itineraries/${id}/budget-summary`,
+        );
+        setBudgetSummary(summary);
+      } catch {
+        setBudgetSummary(null);
+      }
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Something went wrong."
+        err instanceof Error ? err.message : "Could not load itinerary details.",
       );
     } finally {
       setLoading(false);
@@ -118,65 +102,62 @@ export default function ItineraryDetailsPage() {
 
     return groups;
   }
-function getCityGroupSubtotal(group: CityGroup): number {
-  return group.days.reduce((sum, day) => {
-    const dailyTotal = budgetSummary?.dailyTotals.find(
-      (item) => item.dayNumber === day.dayNumber
-    );
 
-    return sum + Number(dailyTotal?.total ?? 0);
-  }, 0);
-}
+  function getCityGroupSubtotal(group: CityGroup): number {
+    return group.days.reduce((sum, day) => {
+      const dailyTotal = budgetSummary?.dailyTotals.find(
+        (item) => item.dayNumber === day.dayNumber,
+      );
 
-function formatMoney(amount: number, currency: string): string {
-  try {
-    return new Intl.NumberFormat("en", {
-      style: "currency",
-      currency,
-    }).format(amount);
-  } catch {
-    return `${amount.toFixed(2)} ${currency}`;
+      return sum + Number(dailyTotal?.total ?? 0);
+    }, 0);
   }
-}
- function getCityGroupHotelUrl(
-  group: CityGroup,
-  startDate: string
-): string {
-  function getDayDate(day: ItineraryDay) {
-    const date = day.date
-      ? new Date(day.date)
-      : new Date(startDate);
 
-    if (!day.date) {
-      date.setUTCDate(date.getUTCDate() + day.dayNumber - 1);
+  function formatMoney(amount: number, currency: string): string {
+    try {
+      return new Intl.NumberFormat("en", {
+        style: "currency",
+        currency,
+      }).format(amount);
+    } catch {
+      return `${amount.toFixed(2)} ${currency}`;
+    }
+  }
+
+  function getCityGroupHotelUrl(group: CityGroup, startDate: string): string {
+    function getDayDate(day: ItineraryDay) {
+      const date = day.date ? new Date(day.date) : new Date(startDate);
+
+      if (!day.date) {
+        date.setUTCDate(date.getUTCDate() + day.dayNumber - 1);
+      }
+
+      date.setUTCHours(0, 0, 0, 0);
+      return date;
     }
 
-    date.setUTCHours(0, 0, 0, 0);
-    return date;
+    const firstDay = group.days[0];
+    const lastDay = group.days[group.days.length - 1];
+
+    if (!firstDay || !lastDay) return "/hotels";
+
+    const checkInDate = getDayDate(firstDay);
+    const checkOutDate = getDayDate(lastDay);
+
+    checkOutDate.setUTCDate(checkOutDate.getUTCDate() + 1);
+
+    const formatDate = (date: Date) => date.toISOString().slice(0, 10);
+
+    const query = new URLSearchParams({
+      destination: group.city,
+      checkInDate: formatDate(checkInDate),
+      checkOutDate: formatDate(checkOutDate),
+      guests: "1",
+    });
+
+    return `/hotels?${query.toString()}`;
   }
 
-  const firstDay = group.days[0];
-  const lastDay = group.days[group.days.length - 1];
-
-  if (!firstDay || !lastDay) return "/hotels";
-
-  const checkInDate = getDayDate(firstDay);
-  const checkOutDate = getDayDate(lastDay);
-
-  checkOutDate.setUTCDate(checkOutDate.getUTCDate() + 1);
-
-  const formatDate = (date: Date) =>
-    date.toISOString().slice(0, 10);
-
-  const query = new URLSearchParams({
-    destination: group.city,
-    checkInDate: formatDate(checkInDate),
-    checkOutDate: formatDate(checkOutDate),
-    guests: "1",
-  });
-
-  return `/hotels?${query.toString()}`;
-}
   if (loading) {
     return <main style={containerStyle}>Loading itinerary...</main>;
   }
@@ -185,7 +166,7 @@ function formatMoney(amount: number, currency: string): string {
     return (
       <main style={containerStyle}>
         <p style={{ color: "red" }}>{error}</p>
-        <button onClick={() => router.push("/itineraries")}>
+        <button onClick={() => router.push("/itineraries/itineraries")}>
           Back to Itineraries
         </button>
       </main>
@@ -234,19 +215,15 @@ function formatMoney(amount: number, currency: string): string {
 
   return (
     <main style={containerStyle}>
-      <button onClick={() => router.push("/itineraries")}>
+      <button onClick={() => router.push("/itineraries/itineraries")}>
         ← Back to Itineraries
       </button>
 
       <section style={headerStyle}>
-        <h1 style={{ fontSize: 30, marginBottom: 12 }}>
-          {itinerary.title}
-        </h1>
+        <h1 style={{ fontSize: 30, marginBottom: 12 }}>{itinerary.title}</h1>
 
         {itinerary.description && (
-          <p style={{ color: "#666" }}>
-            {itinerary.description}
-          </p>
+          <p style={{ color: "#666" }}>{itinerary.description}</p>
         )}
 
         <p>
@@ -312,7 +289,8 @@ function formatMoney(amount: number, currency: string): string {
 
               {day.date && (
                 <span>
-                  {" "}– {new Date(day.date).toLocaleDateString()}
+                  {" "}
+                  – {new Date(day.date).toLocaleDateString()}
                 </span>
               )}
             </div>
@@ -333,9 +311,7 @@ function formatMoney(amount: number, currency: string): string {
           <div style={gridStyle}>
             {cityGroups.map((group, index) => (
               <article key={`${group.city}-${index}`} style={cardStyle}>
-                <h3 style={{ fontSize: 20 }}>
-                  {group.city}
-                </h3>
+                <h3 style={{ fontSize: 20 }}>{group.city}</h3>
 
                 <p style={{ marginTop: 12 }}>
                   <strong>Days:</strong>{" "}
@@ -345,52 +321,55 @@ function formatMoney(amount: number, currency: string): string {
                 </p>
 
                 <p>
-                  <strong>Duration:</strong>{" "}
-                  {group.days.length}{" "}
+                  <strong>Duration:</strong> {group.days.length}{" "}
                   {group.days.length === 1 ? "day" : "days"}
                 </p>
-<p>
-  <strong>Budget Subtotal:</strong>{" "}
-  {budgetSummary
-    ? formatMoney(
-        getCityGroupSubtotal(group),
-        budgetSummary.displayCurrency ||
-          itinerary.displayCurrency ||
-          "USD"
-      )
-    : "Unavailable"}
-</p>
+
+                <p>
+                  <strong>Budget Subtotal:</strong>{" "}
+                  {budgetSummary
+                    ? formatMoney(
+                        getCityGroupSubtotal(group),
+                        budgetSummary.displayCurrency ||
+                          itinerary.displayCurrency ||
+                          "USD",
+                      )
+                    : "Unavailable"}
+                </p>
+
                 <p>
                   <strong>Day numbers:</strong>{" "}
                   {group.days.map((day) => day.dayNumber).join(", ")}
                 </p>
-              <Link
-  href={getCityGroupHotelUrl(group, itinerary.startDate)}
-  style={{
-    ...buttonStyle,
-    display: "inline-block",
-    marginTop: 12,
-    textDecoration: "none",
-  }}
->
-  Find Hotels in {group.city}
-</Link>
-            <Link
-  href={`/itineraries/${id}/flights`}
-  style={{
-    display: "inline-block",
-    marginTop: 12,
-    marginLeft: 10,
-    padding: "10px 14px",
-    backgroundColor: "#0f766e",
-    color: "#ffffff",
-    borderRadius: 8,
-    textDecoration: "none",
-    fontWeight: 600,
-  }}
->
-  Search Flights Between Cities
-</Link>
+
+                <Link
+                  href={getCityGroupHotelUrl(group, itinerary.startDate)}
+                  style={{
+                    ...buttonStyle,
+                    display: "inline-block",
+                    marginTop: 12,
+                    textDecoration: "none",
+                  }}
+                >
+                  Find Hotels in {group.city}
+                </Link>
+
+                <Link
+                  href={`/itineraries/${id}/flights`}
+                  style={{
+                    display: "inline-block",
+                    marginTop: 12,
+                    marginLeft: 10,
+                    padding: "10px 14px",
+                    backgroundColor: "#0f766e",
+                    color: "#ffffff",
+                    borderRadius: 8,
+                    textDecoration: "none",
+                    fontWeight: 600,
+                  }}
+                >
+                  Search Flights Between Cities
+                </Link>
               </article>
             ))}
           </div>

@@ -10,6 +10,7 @@ interface RouteGuardProps {
   requireAuth?: boolean;
   requireGuest?: boolean;
   allowedRoles?: string[];
+  loginPath?: string;
 }
 
 export function RouteGuard({
@@ -17,6 +18,7 @@ export function RouteGuard({
   requireAuth = false,
   requireGuest = false,
   allowedRoles,
+  loginPath = '/login',
 }: RouteGuardProps) {
   const { user, loading } = useAuth();
   const router = useRouter();
@@ -26,7 +28,7 @@ export function RouteGuard({
     if (loading) return;
 
     if (requireAuth && !user) {
-      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+      router.replace(`${loginPath}?next=${encodeURIComponent(pathname)}`);
       return;
     }
 
@@ -39,7 +41,7 @@ export function RouteGuard({
       router.replace(roleHome(user.role));
       return;
     }
-  }, [user, loading, requireAuth, requireGuest, allowedRoles, router, pathname]);
+  }, [user, loading, requireAuth, requireGuest, allowedRoles, router, pathname, loginPath]);
 
   if (loading) {
     return (
@@ -58,7 +60,7 @@ export function RouteGuard({
 
 export function withAuthGuard(
   PageComponent: React.ComponentType<any>,
-  options: { requireAuth?: boolean; requireGuest?: boolean; allowedRoles?: string[] } = {}
+  options: { requireAuth?: boolean; requireGuest?: boolean; allowedRoles?: string[]; loginPath?: string } = {}
 ) {
   return function GuardedPage(props: any) {
     return (

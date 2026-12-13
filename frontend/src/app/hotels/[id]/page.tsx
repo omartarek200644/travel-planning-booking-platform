@@ -1,6 +1,6 @@
-
 import Link from 'next/link';
 import { Suspense } from 'react';
+import { connection } from 'next/server';
 
 type Hotel = {
   _id: string;
@@ -19,7 +19,7 @@ type Room = {
   name: string;
   capacity: number;
   pricePerNight: number;
-  totalUnits: number;
+  totalUnits?: number;
 };
 
 type Review = {
@@ -41,35 +41,47 @@ type SearchParams = {
   guests?: string;
 };
 
-const cardStyle = {
-  padding: '24px',
-  background: '#ffffff',
-  border: '1px solid #e2e8f0',
-  borderRadius: '12px',
-  marginBottom: '24px',
+const colors = {
+  ink: '#0f172a',
+  muted: '#64748b',
+  line: '#e2e8f0',
+  brand: '#2563eb',
+  page: '#f1f5f9',
 };
 
-const inputStyle = {
+const card: React.CSSProperties = {
+  background: '#ffffff',
+  border: `1px solid ${colors.line}`,
+  borderRadius: '16px',
+  padding: '24px',
+  marginBottom: '24px',
+  color: colors.ink,
+};
+
+const field: React.CSSProperties = {
   width: '100%',
   padding: '12px',
   border: '1px solid #cbd5e1',
-  borderRadius: '8px',
+  borderRadius: '10px',
   background: '#ffffff',
-  color: '#111827',
+  color: colors.ink,
+  boxSizing: 'border-box',
 };
 
-const buttonStyle = {
+const primary: React.CSSProperties = {
+  display: 'inline-block',
   padding: '12px 20px',
-  background: '#2563eb',
+  borderRadius: '10px',
+  background: colors.brand,
   color: '#ffffff',
   border: 'none',
-  borderRadius: '8px',
-  cursor: 'pointer',
   textDecoration: 'none',
-  display: 'inline-block',
+  fontWeight: 600,
+  cursor: 'pointer',
+  textAlign: 'center',
 };
 
-async function fetchApi<T>(path: string): Promise<T> {
+function apiBase() {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL;
 
   if (!apiUrl) {
@@ -77,13 +89,11 @@ async function fetchApi<T>(path: string): Promise<T> {
   }
 
   const base = apiUrl.replace(/\/+$/, '');
-  const apiBase = base.endsWith('/api')
-    ? base
-    : `${base}/api`;
+  return base.endsWith('/api') ? base : `${base}/api`;
+}
 
-  const response = await fetch(`${apiBase}${path}`, {
-    cache: 'no-store',
-  });
+async function fetchApi<T>(path: string): Promise<T> {
+  const response = await fetch(`${apiBase()}${path}`, { cache: 'no-store' });
 
   if (!response.ok) {
     const error = await response.json().catch(() => null);
@@ -98,6 +108,21 @@ async function fetchApi<T>(path: string): Promise<T> {
   return response.json();
 }
 
+function Stars({ rating }: { rating: number }) {
+  const value = Math.max(0, Math.min(5, Math.round(rating)));
+
+  return (
+    <span aria-label={`${rating} out of 5 stars`} style={{ color: '#d97706', fontSize: '18px' }}>
+      {'★'.repeat(value)}
+      {'☆'.repeat(5 - value)}
+    </span>
+  );
+}
+
+function dayOffset(days: number) {
+  return new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+}
+
 async function HotelDetailsContent({
   params,
   searchParams,
@@ -105,9 +130,23 @@ async function HotelDetailsContent({
   params: Promise<{ id: string }>;
   searchParams: Promise<SearchParams>;
 }) {
+  // Tells Next.js this page depends on the current time, so it renders per request
+  // instead of being prerendered. Must run before any Date.now() call.
+  await connection();
+
   const { id } = await params;
   const query = await searchParams;
   const hotelId = encodeURIComponent(id);
+
+  const today = dayOffset(0);
+  const tomorrow = dayOffset(1);
+
+  // Dates default to tomorrow-night so rooms and booking are available straight away.
+  const checkInDate = query.checkInDate || today;
+  const checkOutDate = query.checkOutDate || tomorrow;
+  const guests = Math.max(1, Number(query.guests) || 1);
+
+  const datesValid = new Date(checkOutDate) > new Date(checkInDate);
 
   let hotel: Hotel;
 
@@ -115,107 +154,52 @@ async function HotelDetailsContent({
     hotel = await fetchApi<Hotel>(`/hotels/${hotelId}`);
   } catch (error) {
     return (
-      <main style={{ padding: '32px' }}>
+      <main style={{ maxWidth: '900px', margin: '0 auto', padding: '32px 20px' }}>
         <h1>Unable to load hotel</h1>
-        <p role="alert">
-          {error instanceof Error
-            ? error.message
-            : 'Something went wrong.'}
-        </p>
-        <Link href="/hotels">Back to Hotels</Link>
+        <p role="alert">{error instanceof Error ? error.message : 'Something went wrong.'}</p>
+        <Link href="/hotels">Back to hotels</Link>
       </main>
     );
+  }
+
+  let rooms: Room[] = [];
+  let roomsError = '';
+
+  if (!datesValid) {
+    roomsError = 'Check-out must be after check-in.';
+  } else {
+    try {
+      const roomParams = new URLSearchParams({
+        startDate: checkInDate,
+        endDate: checkOutDate,
+        guests: String(guests),
+      });
+
+      const response = await fetchApi<{ rooms: Room[] }>(
+        `/hotels/${hotelId}/rooms/available?${roomParams.toString()}`,
+      );
+      rooms = response.rooms;
+    } catch (error) {
+      roomsError = error instanceof Error ? error.message : 'Unable to load rooms.';
+    }
   }
 
   let reviews: ReviewsResponse | null = null;
   let reviewsError = '';
 
   try {
-    reviews = await fetchApi<ReviewsResponse>(
-      `/hotels/${hotelId}/reviews`,
-    );
+    reviews = await fetchApi<ReviewsResponse>(`/hotels/${hotelId}/reviews`);
   } catch (error) {
-    reviewsError =
-      error instanceof Error
-        ? error.message
-        : 'Unable to load reviews.';
+    reviewsError = error instanceof Error ? error.message : 'Unable to load reviews.';
   }
 
-  let rooms: Room[] = [];
-  let roomsError = '';
+  const bookingQuery = new URLSearchParams({
+    checkInDate,
+    checkOutDate,
+    guests: String(guests),
+  }).toString();
 
-  const hasDates = Boolean(
-    query.checkInDate &&
-      query.checkOutDate &&
-      query.guests,
-  );
-
-  if (hasDates) {
-    try {
-      const guests = Number(query.guests);
-
-      if (
-        !Number.isInteger(guests) ||
-        guests < 1
-      ) {
-        throw new Error('Guests must be at least 1.');
-      }
-
-      if (
-        !Number.isFinite(
-          new Date(query.checkInDate!).getTime(),
-        ) ||
-        !Number.isFinite(
-          new Date(query.checkOutDate!).getTime(),
-        ) ||
-        new Date(query.checkOutDate!) <=
-          new Date(query.checkInDate!)
-      ) {
-        throw new Error(
-          'Check-out must be after check-in.',
-        );
-      }
-
-      const roomParams = new URLSearchParams({
-        startDate: query.checkInDate!,
-        endDate: query.checkOutDate!,
-        guests: String(guests),
-      });
-
-      const response = await fetchApi<{
-        rooms: Room[];
-      }>(
-        `/hotels/${hotelId}/rooms/available?${roomParams.toString()}`,
-      );
-
-      rooms = response.rooms;
-    } catch (error) {
-      roomsError =
-        error instanceof Error
-          ? error.message
-          : 'Unable to load rooms.';
-    }
-  }
-
-  const bookingParams = new URLSearchParams();
-
-  if (query.checkInDate) {
-    bookingParams.set(
-      'checkInDate',
-      query.checkInDate,
-    );
-  }
-
-  if (query.checkOutDate) {
-    bookingParams.set(
-      'checkOutDate',
-      query.checkOutDate,
-    );
-  }
-
-  if (query.guests) {
-    bookingParams.set('guests', query.guests);
-  }
+  const canBook = hotel.isActive && datesValid && rooms.length > 0;
 
   return (
     <main
@@ -223,286 +207,151 @@ async function HotelDetailsContent({
         maxWidth: '1100px',
         margin: '0 auto',
         padding: '32px 20px',
-        color: '#111827',
+        minHeight: '100vh',
+        background: colors.page,
+        color: colors.ink,
       }}
     >
-      <Link
-        href="/hotels"
-        style={{
-          color: '#2563eb',
-          textDecoration: 'none',
-        }}
-      >
-        Back to Hotels
+      <Link href="/hotels" style={{ color: colors.brand, textDecoration: 'none', fontWeight: 600 }}>
+        ← Back to hotels
       </Link>
 
-      <header
+      <section
         style={{
-          ...cardStyle,
-          marginTop: '20px',
-          background: '#eff6ff',
+          background: 'linear-gradient(135deg, #0f172a, #1e3a8a)',
+          color: '#ffffff',
+          borderRadius: '20px',
+          padding: '36px 32px',
+          margin: '20px 0 24px',
         }}
       >
-        <h1
-          style={{
-            fontSize: '36px',
-            fontWeight: 700,
-          }}
-        >
-          {hotel.name}
-        </h1>
-
-        <p style={{ color: '#64748b' }}>
+        <h1 style={{ margin: 0, fontSize: '38px', fontWeight: 800 }}>{hotel.name}</h1>
+        <p style={{ margin: '8px 0', opacity: 0.85 }}>
           {hotel.city}, {hotel.country}
         </p>
-
         {reviews && (
-          <p
-            style={{
-              fontWeight: 600,
-              color: '#2563eb',
-              marginTop: '12px',
-            }}
-          >
-            {reviews.averageRating.toFixed(1)} / 5
-            {' — '}
-            {reviews.totalReviews} reviews
+          <p style={{ margin: 0 }}>
+            <Stars rating={reviews.averageRating} /> {reviews.averageRating.toFixed(1)} / 5 ·{' '}
+            {reviews.totalReviews} review(s)
           </p>
         )}
-
         {!hotel.isActive && (
-          <p role="alert">
-            This hotel is currently unavailable.
+          <p role="alert" style={{ marginTop: '12px', color: '#fecaca' }}>
+            This hotel is currently unavailable for booking.
           </p>
         )}
-      </header>
-
-      <section style={cardStyle}>
-        <h2>About this hotel</h2>
-
-        <p>
-          {hotel.description ||
-            'No description available.'}
-        </p>
       </section>
 
-      <section style={cardStyle}>
-        <h2>Hotel Policies</h2>
+      <section style={card}>
+        <h2 style={{ marginTop: 0 }}>About this hotel</h2>
+        <p style={{ lineHeight: 1.6 }}>{hotel.description || 'No description available.'}</p>
 
-        <p>
-          <strong>Check-in:</strong>{' '}
-          {hotel.checkInTime || 'Not specified'}
-        </p>
-
-        <p>
-          <strong>Check-out:</strong>{' '}
-          {hotel.checkOutTime || 'Not specified'}
-        </p>
-
-        <p>
-          <strong>Cancellation policy:</strong>{' '}
-          {hotel.cancellationPolicy ||
-            'No cancellation policy specified.'}
-        </p>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px', marginTop: '16px' }}>
+          <div>
+            <strong>Check-in</strong>
+            <p style={{ margin: '4px 0', color: colors.muted }}>{hotel.checkInTime || 'Not specified'}</p>
+          </div>
+          <div>
+            <strong>Check-out</strong>
+            <p style={{ margin: '4px 0', color: colors.muted }}>{hotel.checkOutTime || 'Not specified'}</p>
+          </div>
+          <div>
+            <strong>Cancellation</strong>
+            <p style={{ margin: '4px 0', color: colors.muted }}>
+              {hotel.cancellationPolicy || 'No cancellation policy specified.'}
+            </p>
+          </div>
+        </div>
       </section>
 
-      <section style={cardStyle}>
-        <h2>Check Room Availability</h2>
+      <section style={card}>
+        <h2 style={{ marginTop: 0 }}>Rooms</h2>
 
-        <form
-          method="get"
-          action={`/hotels/${hotelId}`}
-          style={{
-            display: 'grid',
-            gridTemplateColumns:
-              'repeat(auto-fit, minmax(180px, 1fr))',
-            gap: '16px',
-            marginTop: '20px',
-          }}
-        >
-          <label>
+        <form method="get" action={`/hotels/${hotelId}`} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '14px', alignItems: 'end' }}>
+          <label style={{ display: 'grid', gap: '6px', fontWeight: 600 }}>
             Check-in
-            <input
-              type="date"
-              name="checkInDate"
-              defaultValue={query.checkInDate || ''}
-              required
-              style={inputStyle}
-            />
+            <input type="date" name="checkInDate" min={today} defaultValue={checkInDate} required style={field} />
           </label>
-
-          <label>
+          <label style={{ display: 'grid', gap: '6px', fontWeight: 600 }}>
             Check-out
-            <input
-              type="date"
-              name="checkOutDate"
-              defaultValue={query.checkOutDate || ''}
-              required
-              style={inputStyle}
-            />
+            <input type="date" name="checkOutDate" min={today} defaultValue={checkOutDate} required style={field} />
           </label>
-
-          <label>
+          <label style={{ display: 'grid', gap: '6px', fontWeight: 600 }}>
             Guests
-            <input
-              type="number"
-              name="guests"
-              min="1"
-              step="1"
-              defaultValue={query.guests || '1'}
-              required
-              style={inputStyle}
-            />
+            <input type="number" name="guests" min="1" step="1" defaultValue={guests} required style={field} />
           </label>
-
-          <button
-            type="submit"
-            style={buttonStyle}
-          >
-            Check Availability
+          <button type="submit" style={primary}>
+            Check availability
           </button>
         </form>
 
+        {!roomsError && (
+          <p style={{ color: colors.muted, marginTop: '16px' }}>
+            Showing rooms free from <strong>{checkInDate}</strong> to <strong>{checkOutDate}</strong> for {guests}{' '}
+            guest(s). Change the dates above to check other nights.
+          </p>
+        )}
+
         {roomsError && (
-          <p
-            role="alert"
-            style={{
-              color: '#991b1b',
-              marginTop: '16px',
-            }}
-          >
+          <p role="alert" style={{ color: '#991b1b', marginTop: '16px' }}>
             {roomsError}
           </p>
         )}
 
-        {hasDates &&
-          !roomsError &&
-          rooms.length === 0 && (
-            <p style={{ marginTop: '20px' }}>
-              No matching rooms for the selected dates.
-            </p>
-          )}
+        {!roomsError && rooms.length === 0 && (
+          <p style={{ marginTop: '16px' }}>No rooms are free for these dates. Try different dates.</p>
+        )}
 
         {rooms.length > 0 && (
-          <div style={{ marginTop: '24px' }}>
-            <h3>Matching Room Types</h3>
-
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns:
-                  'repeat(auto-fit, minmax(230px, 1fr))',
-                gap: '16px',
-              }}
-            >
+          <>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '16px', marginTop: '20px' }}>
               {rooms.map((room) => (
-                <article
-                  key={room._id}
-                  style={{
-                    border: '1px solid #e2e8f0',
-                    borderRadius: '10px',
-                    padding: '20px',
-                  }}
-                >
-                  <h3>{room.name}</h3>
-
-                  <p>
-                    Capacity: {room.capacity} guests
+                <article key={room._id} style={{ border: `1px solid ${colors.line}`, borderRadius: '12px', padding: '18px', display: 'flex', flexDirection: 'column' }}>
+                  <h3 style={{ margin: '0 0 8px' }}>{room.name}</h3>
+                  <p style={{ margin: '4px 0', color: colors.muted }}>Up to {room.capacity} guest(s)</p>
+                  <p style={{ margin: '8px 0 0', color: colors.brand, fontSize: '20px', fontWeight: 700 }}>
+                    {room.pricePerNight.toFixed(2)} EGP / night
                   </p>
 
-                  <p
-                    style={{
-                      color: '#2563eb',
-                      fontSize: '20px',
-                      fontWeight: 700,
-                    }}
-                  >
-                    {room.pricePerNight.toFixed(2)}
-                    {' / night'}
-                  </p>
+                  {canBook && (
+                    <Link
+                      href={`/hotels/${hotelId}/booking?${bookingQuery}`}
+                      style={{ ...primary, marginTop: '14px' }}
+                    >
+                      Book this room
+                    </Link>
+                  )}
                 </article>
               ))}
             </div>
 
-            <p style={{ color: '#64748b' }}>
-              Final availability is checked when booking.
-            </p>
-
-            {hotel.isActive && (
-              <Link
-                href={`/hotels/${hotelId}/booking?${bookingParams.toString()}`}
-                style={{
-                  ...buttonStyle,
-                  marginTop: '20px',
-                }}
-              >
-                Select Rooms and Continue
+            {canBook && (
+              <Link href={`/hotels/${hotelId}/booking?${bookingQuery}`} style={{ ...primary, marginTop: '20px' }}>
+                Choose rooms and book
               </Link>
             )}
-          </div>
+          </>
         )}
       </section>
 
-      <section style={cardStyle}>
-        <h2>Guest Reviews</h2>
+      <section style={card}>
+        <h2 style={{ marginTop: 0 }}>Guest reviews</h2>
 
-        {reviewsError && (
-          <p role="alert">{reviewsError}</p>
-        )}
+        {reviewsError && <p role="alert">{reviewsError}</p>}
 
-        {reviews && (
-          <>
-            <p>
-              Average rating:{' '}
-              <strong>
-                {reviews.averageRating.toFixed(1)} / 5
-              </strong>
-            </p>
+        {reviews && reviews.reviews.length === 0 && <p>No reviews yet.</p>}
 
-            <p>
-              Total reviews: {reviews.totalReviews}
-            </p>
-
-            {reviews.reviews.length === 0 && (
-              <p>No reviews yet.</p>
+        {reviews?.reviews.map((review) => (
+          <article key={review._id} style={{ padding: '14px 0', borderBottom: `1px solid ${colors.line}` }}>
+            <Stars rating={review.rating} />
+            <p style={{ margin: '8px 0' }}>{review.comment}</p>
+            {review.createdAt && (
+              <small style={{ color: colors.muted }}>
+                {new Date(review.createdAt).toLocaleDateString('en-GB')}
+              </small>
             )}
-
-            {reviews.reviews.map((review) => (
-              <article
-                key={review._id}
-                style={{
-                  padding: '16px 0',
-                  borderBottom: '1px solid #e2e8f0',
-                }}
-              >
-                <p
-                  aria-label={`${review.rating} out of 5 stars`}
-                  style={{
-                    color: '#d97706',
-                    fontSize: '20px',
-                  }}
-                >
-                  {'★'.repeat(
-                    Math.max(0, Math.min(5, review.rating)),
-                  )}
-                  {'☆'.repeat(
-                    5 - Math.max(0, Math.min(5, review.rating)),
-                  )}
-                </p>
-
-                <p>{review.comment}</p>
-
-                {review.createdAt && (
-                  <small style={{ color: '#64748b' }}>
-                    {new Date(
-                      review.createdAt,
-                    ).toLocaleDateString('en-GB')}
-                  </small>
-                )}
-              </article>
-            ))}
-          </>
-        )}
+          </article>
+        ))}
       </section>
     </main>
   );
@@ -516,11 +365,8 @@ export default function HotelDetailsPage({
   searchParams: Promise<SearchParams>;
 }) {
   return (
-    <Suspense fallback={<p>Loading hotel details...</p>}>
-      <HotelDetailsContent
-        params={params}
-        searchParams={searchParams}
-      />
+    <Suspense fallback={<p style={{ padding: '32px' }}>Loading hotel details...</p>}>
+      <HotelDetailsContent params={params} searchParams={searchParams} />
     </Suspense>
   );
 }

@@ -1,19 +1,16 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import {
+  CityOption,
+  cityLabel,
+  fetchCityOptions,
+  withCurrentCity,
+} from "@/lib/cities";
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
-
-const CITIES = [
-  "Cairo",
-  "Alexandria",
-  "Paris",
-  "London",
-  "New York",
-  "Dubai",
-];
 
 const CURRENCIES = ["USD", "EGP", "EUR", "GBP", "AED"];
 
@@ -39,9 +36,10 @@ export default function TransportPage() {
   const id = params.id as string;
 
   const [itinerary, setItinerary] = useState<Itinerary | null>(null);
+  const [cityOptions, setCityOptions] = useState<CityOption[]>([]);
   const [dayNumber, setDayNumber] = useState("1");
-  const [fromCity, setFromCity] = useState("Cairo");
-  const [toCity, setToCity] = useState("Alexandria");
+  const [fromCity, setFromCity] = useState("");
+  const [toCity, setToCity] = useState("");
   const [amount, setAmount] = useState("");
   const [currency, setCurrency] = useState("USD");
   const [editingId, setEditingId] = useState("");
@@ -58,7 +56,7 @@ export default function TransportPage() {
       setError("");
 
       const response = await fetch(
-        `${API_URL}/api/itineraries/${id}`,
+        `${API_URL}/itineraries/${id}`,
         { credentials: "include" }
       );
 
@@ -78,10 +76,25 @@ export default function TransportPage() {
         setDayNumber("1");
       }
 
+      // Only offer cities in this itinerary's countries.
+      const countries: string[] = data.countries?.length
+        ? data.countries
+        : data.country
+          ? [data.country]
+          : [];
+
+      const options = await fetchCityOptions(API_URL, countries);
+
+      setCityOptions(options);
+      setFromCity((current) => current || options[0]?.name || "");
+      setToCity(
+        (current) => current || options[1]?.name || options[0]?.name || ""
+      );
+
       const base = data.displayCurrency || "USD";
 
       const ratesResponse = await fetch(
-        `${API_URL}/api/itineraries/exchange-rates/${base}`,
+        `${API_URL}/itineraries/exchange-rates/${base}`,
         { credentials: "include" }
       );
 
@@ -105,12 +118,20 @@ export default function TransportPage() {
 
   function resetForm() {
     setDayNumber("1");
-    setFromCity("Cairo");
-    setToCity("Alexandria");
+    setFromCity(cityOptions[0]?.name ?? "");
+    setToCity(cityOptions[1]?.name ?? cityOptions[0]?.name ?? "");
     setAmount("");
     setCurrency("USD");
     setEditingId("");
     setMode("");
+  }
+
+  function renderCityOptions(current: string) {
+    return withCurrentCity(cityOptions, current).map((option) => (
+      <option key={option.name} value={option.name}>
+        {cityLabel(option)}
+      </option>
+    ));
   }
 
   async function saveTransport(event: React.FormEvent<HTMLFormElement>) {
@@ -127,8 +148,8 @@ export default function TransportPage() {
 
     try {
       const url = editingId
-        ? `${API_URL}/api/itineraries/${id}/transport-costs/${editingId}`
-        : `${API_URL}/api/itineraries/${id}/transport-costs`;
+        ? `${API_URL}/itineraries/${id}/transport-costs/${editingId}`
+        : `${API_URL}/itineraries/${id}/transport-costs`;
 
       const response = await fetch(url, {
         method: editingId ? "PATCH" : "POST",
@@ -181,7 +202,7 @@ export default function TransportPage() {
 
     try {
       const response = await fetch(
-        `${API_URL}/api/itineraries/${id}/transport-costs/${itemId}`,
+        `${API_URL}/itineraries/${id}/transport-costs/${itemId}`,
         {
           method: "DELETE",
           credentials: "include",
@@ -231,7 +252,7 @@ export default function TransportPage() {
 
   return (
     <main style={containerStyle}>
-      <button onClick={() => router.push("/itineraries")}>
+      <button onClick={() => router.push("/itineraries/itineraries")}>
         ← Back to Itineraries
       </button>
 
@@ -292,9 +313,7 @@ export default function TransportPage() {
                 onChange={(event) => setFromCity(event.target.value)}
                 style={inputStyle}
               >
-                {CITIES.map((city) => (
-                  <option key={city} value={city}>{city}</option>
-                ))}
+                {renderCityOptions(fromCity)}
               </select>
 
               <label>Destination City</label>
@@ -303,9 +322,7 @@ export default function TransportPage() {
                 onChange={(event) => setToCity(event.target.value)}
                 style={inputStyle}
               >
-                {CITIES.map((city) => (
-                  <option key={city} value={city}>{city}</option>
-                ))}
+                {renderCityOptions(toCity)}
               </select>
 
               <label>Amount</label>

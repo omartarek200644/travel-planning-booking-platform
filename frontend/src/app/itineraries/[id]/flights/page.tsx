@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -58,11 +58,11 @@ export default function ItineraryFlightsPage() {
 
         const [itineraryResponse, airportsResponse] =
           await Promise.all([
-            fetch(`${API_URL}/api/itineraries/${id}`, {
+            fetch(`${API_URL}/itineraries/${id}`, {
               credentials: "include",
               cache: "no-store",
             }),
-            fetch(`${API_URL}/api/airports`, {
+            fetch(`${API_URL}/airports`, {
               credentials: "include",
               cache: "no-store",
             }),
